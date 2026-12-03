@@ -5,6 +5,8 @@ import path from 'node:path';
 export const DEFAULT_CONFIG = Object.freeze({
   leader: 'claude',
   maxWorkers: 6,
+  // Warn in run usage when known metered API estimates exceed this amount.
+  budgetUsd: null,
   startTimeoutMs: 90000,
   waitTimeoutMs: 540000,
   lean: true,
@@ -56,6 +58,7 @@ export function loadConfig({ paths: p, readFile }) {
   const config = { ...DEFAULT_CONFIG, ...user };
   // Anything but a non-empty list of strings turns it off.
   if (!Array.isArray(config.notifyCommand) || !config.notifyCommand.length || !config.notifyCommand.every((a) => typeof a === 'string' && a)) config.notifyCommand = null;
+  if (!Number.isFinite(config.budgetUsd) || config.budgetUsd < 0) config.budgetUsd = null;
   return config;
 }
 

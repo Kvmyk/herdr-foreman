@@ -24,7 +24,7 @@ test('brief keeps only what planning needs', () => {
   assert.equal(b.harnesses.claude.sources, undefined);
   assert.ok(b.families.every((f) => f.sources === undefined && f.match === undefined));
   assert.deepEqual(b.families.map((f) => f.id).sort(), ['claude-opus', 'claude-sonnet', 'gpt-codex']);
-  assert.deepEqual(b.modelFacts, { opus: { context: 1000000, costIn: 5, costOut: 25 } });
+  assert.deepEqual(b.modelFacts, { opus: { context: 1000000 } });
   assert.equal(b.sources, undefined);
   assert.equal(b.maxWorkers, 6);
   assert.equal(b.stats, undefined, 'empty stats are left out');

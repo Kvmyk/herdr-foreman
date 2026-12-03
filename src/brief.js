@@ -1,7 +1,7 @@
 // What the leader reads before planning. It sits in the leader's context for
 // the rest of the task and is re-sent on every turn, so it carries only what
 // planning needs: no source URLs, no data about agents that cannot work.
-import { familyFor, lookupModel } from './knowledge.js';
+import { familyFor, lookupModel, lookupPrice } from './knowledge.js';
 
 const ACCESS_ORDER = { subscription: 0, free: 1, local: 2, api: 3, unknown: 4 };
 
@@ -67,7 +67,9 @@ export function buildBrief({ agents, knowledge, knowledgeSource = null, modelsDe
       const fam = familyFor(knowledge, m.id);
       if (fam) families.add(fam.id);
       const f = lookupModel(modelsDev, m.id);
-      if (f) modelFacts[m.id] = nonEmpty({ context: f.context, costIn: f.costIn, costOut: f.costOut });
+      const provider = { claude: 'anthropic', codex: 'openai' }[a.kind];
+      const price = m.access === 'api' ? lookupPrice(modelsDev, m.id, provider) : null;
+      if (f || price) modelFacts[m.id] = nonEmpty({ context: f?.context, costIn: price?.costIn, costOut: price?.costOut });
       return nonEmpty({ id: m.id, access: m.access, family: fam?.id ?? null });
     });
     ready.push(nonEmpty({
@@ -111,6 +113,7 @@ export function buildBrief({ agents, knowledge, knowledgeSource = null, modelsDe
     modelFacts,
     stats,
     maxWorkers: config.maxWorkers,
+    budgetUsd: config.budgetUsd,
     // Only when true: the leader asks the user about unsaved changes before spawning.
     repoDirty: repoDirty === true ? true : null,
     knowledgeUpdated: knowledge.updated,

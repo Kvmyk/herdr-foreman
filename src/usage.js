@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathKey } from './pathkey.js';
-import { lookupModel } from './knowledge.js';
+import { lookupPrice } from './knowledge.js';
 
 const FIELDS = ['input', 'output', 'cacheRead', 'cacheWrite'];
 const empty = () => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
@@ -122,17 +122,21 @@ export function codexUsage({ worktree, home, env = {}, since, until, fsx = fs })
       if (!last) continue;
       found = true;
       const cached = last.cached_input_tokens ?? 0;
-      addTo(byModel[model] ??= empty(), { input: (last.input_tokens ?? 0) - cached, output: last.output_tokens, cacheRead: cached });
+      const provider = meta.payload.model_provider;
+      const id = provider && provider !== 'openai' && model !== 'unknown' && !model.includes('/') ? provider + '/' + model : model;
+      addTo(byModel[id] ??= empty(), { input: (last.input_tokens ?? 0) - cached, output: last.output_tokens, cacheRead: cached });
     }
   }
   return found ? byModel : null;
 }
 
+const workerAccess = (w) => w.access ?? (w.model?.startsWith('github-copilot/') || w.kind === 'agy' ? 'subscription' : 'unknown');
+
 const READERS = { claude: claudeUsage, codex: codexUsage };
 
 // US dollars at API prices, or null when models.dev has no price for the model.
-export function costOf(model, t, modelsDev) {
-  const f = modelsDev && model ? lookupModel(modelsDev, model) : null;
+export function costOf(model, t, modelsDev, provider = null) {
+  const f = lookupPrice(modelsDev, model, provider);
   if (!f || typeof f.costIn !== 'number' || typeof f.costOut !== 'number') return null;
   const cacheRead = f.costCacheRead ?? f.costIn * 0.1;
   const cacheWrite = f.costCacheWrite ?? f.costIn * 1.25;
@@ -146,14 +150,21 @@ export function workerUsage(w, { run, home, env, modelsDev, fsx = fs }) {
   const since = w.startedAt ?? run.createdAt ?? null;
   const byModel = read({ worktree: w.worktree, home, env, since, until: w.endedAt ?? run.cleanedAt ?? null, fsx });
   if (!byModel) return null;
-  const models = Object.entries(byModel).map(([model, tokens]) => ({ model, tokens, total: total(tokens), costUsd: costOf(model, tokens, modelsDev) }));
+  const access = workerAccess(w);
+  const provider = w.provider ?? (w.model?.includes('/') ? w.model.split('/')[0] : modelsDev?.qualified ? { claude: 'anthropic', codex: 'openai' }[w.kind] : null);
+  const metered = access === 'api' || access === 'unknown';
+  const models = Object.entries(byModel).map(([model, tokens]) => ({
+    model, tokens, total: total(tokens), access,
+    costUsd: metered ? costOf(model, tokens, modelsDev, provider) : null,
+  }));
   const tokens = models.reduce((s, m) => addTo(s, m.tokens), empty());
   const known = models.filter((m) => m.costUsd !== null);
   return {
     tokens,
     total: total(tokens),
     costUsd: known.length ? known.reduce((s, m) => s + m.costUsd, 0) : null,
-    costKnown: known.length === models.length,
+    costKnown: metered && known.length === models.length,
+    access,
     models,
   };
 }
@@ -164,8 +175,12 @@ export function runUsage(run, ctx) {
   const read = Object.values(workers).filter(Boolean);
   const tokens = read.reduce((s, u) => addTo(s, u.tokens), empty());
   const priced = read.filter((u) => u.costUsd !== null);
+  const coverage = { workers: run.workers.length, withLogs: read.length, priced: read.filter((u) => u.costKnown).length, subscription: run.workers.filter((w) => workerAccess(w) === 'subscription').length };
+  const meteredCostUsd = read.filter((u) => u.access === 'api').reduce((sum, u) => sum + (u.costUsd ?? 0), 0);
+  const warnings = Number.isFinite(ctx.budgetUsd) && meteredCostUsd > ctx.budgetUsd
+    ? [`Estimated metered API usage ${meteredCostUsd.toFixed(2)} exceeds the ${ctx.budgetUsd.toFixed(2)} budget.`] : [];
   return {
-    workers,
+    workers, coverage, meteredCostUsd, warnings,
     total: total(tokens),
     tokens,
     costUsd: priced.length ? priced.reduce((s, u) => s + u.costUsd, 0) : null,
@@ -186,7 +201,7 @@ export const costText = (u) => (u.costUsd === null || u.costKnown === false ? 'c
 // "1.2M tokens (out 34k), ~$1.23"; "no log" when nothing was read.
 export function formatUsage(u) {
   if (!u || !u.total) return 'usage unknown';
-  const cost = costText(u);
+  const cost = u.access === 'subscription' ? 'subscription' : costText(u);
   return `${formatTokens(u.total)} tokens (out ${formatTokens(u.tokens.output)}), ${cost}`;
 }
 
@@ -195,13 +210,22 @@ export function formatUsage(u) {
 export function usageForEntries(entries, { loadRun, ctx }) {
   const list = Array.isArray(entries) ? entries : [entries];
   return list.map((e) => {
-    if (!e || typeof e !== 'object' || e.tokens !== undefined) return e;
+    if (!e || typeof e !== 'object') return e;
     const run = typeof e.task === 'string' ? loadRun(e.task) : null;
     if (!run) return e;
     const matches = run.workers.filter((w) => (e.worker ? w.name === e.worker : w.kind === e.kind && (e.model == null || w.model === e.model)));
     if (matches.length !== 1) return e;
-    const u = workerUsage(matches[0], { run, ...ctx });
-    if (!u) return e;
-    return { ...e, tokens: u.total, ...(u.costUsd !== null && u.costKnown ? { costUsd: Math.round(u.costUsd * 10000) / 10000 } : {}) };
+    const [worker] = matches;
+    const u = workerUsage({ ...worker, access: e.access ?? worker.access }, { run, ...ctx });
+    const metadata = {
+      effort: worker.effort ?? null,
+      resolvedModel: u?.models.length === 1 ? u.models[0].model : (u ? null : worker.resolvedModel ?? null),
+    };
+    return {
+      ...metadata, ...e,
+      ...(e.access === undefined && (u?.access ?? worker.access) ? { access: u?.access ?? worker.access } : {}),
+      ...(u && e.tokens === undefined ? { tokens: u.total } : {}),
+      ...(u?.costKnown && u.costUsd !== null && e.costUsd === undefined ? { costUsd: Math.round(u.costUsd * 10000) / 10000 } : {}),
+    };
   });
 }
