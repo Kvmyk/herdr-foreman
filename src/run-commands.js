@@ -7,7 +7,7 @@ import { loadConfig } from './config.js';
 import { EFFORT_LEVELS } from './inventory/kinds.js';
 import { INSTRUCTIONS_PATH } from './start.js';
 import { resumeNotes, resumeFile, buildResumePrompt, respawnWorker, RESPAWN_SPEC } from './resume.js';
-import { listRuns, loadRun } from './runs.js';
+import { listRuns, loadRun, needRun as findRun } from './runs.js';
 import { loadKnowledge } from './knowledge.js';
 import { summarizeRuns, describeRun, formatRuns, formatShow, updateRun, phaseOf, readTask } from './history.js';
 import { runUsage, usageForEntries } from './usage.js';
@@ -34,11 +34,7 @@ const usageSummary = (u) => ({ total: u.total, tokens: u.tokens, costUsd: u.cost
 
 export function runOps(deps) {
   const io = { paths: deps.paths, readFile: deps.readFile };
-  const needRun = (task) => {
-    const run = loadRun(task, io);
-    if (!run) throw fail('NO_RUN', `no foreman run named "${task}"; "foreman runs" lists them`);
-    return run;
-  };
+  const needRun = (task) => findRun(task, { ...io, readdir: deps.readdir });
   // Live agents of every backend the runs used; a backend that is not running has none.
   const agentsFor = async (runs) => {
     const out = [];

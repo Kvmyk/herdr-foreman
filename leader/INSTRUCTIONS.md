@@ -37,12 +37,19 @@ First read every file and link the user pointed to (the "Files the user pointed 
 
 Read enough to split the task well: structure, README, how to build, how to run the tests. Note the build and test commands and which files each part touches; the briefs pass them on so workers do not explore the repo again.
 
+Recipes: if the repo has a `.foreman-recipes/` folder, or there is a `recipes/` folder next to foreman's `config.json` (`foreman config` names it), list its `.md` files. A recipe describes a task that comes back (for example "release", "dependency update", "security review"): when it applies, the parts and their roles, the validation commands, and when to escalate to the user. If one fits the task, start the plan from it and say so in one line. It is a starting point: still adapt the parts to this repo and this task, and the user still approves as in every run.
+
 ## Step 2: plan
 
-1. Split the task into parts, each with one category from `categories`. Keep the files of different parts apart where you can.
+1. Split the task into parts, each with one category from `categories`. For each part, write down the files it will write and the parts it needs first (prerequisites). If two parts write the same file, merge them or give the file to one of them; say so in the plan. A part that needs another part's result is spawned (or briefed) only after that part is done.
 2. Use as many workers as there are parts that can run in parallel, at most `maxWorkers`. Three focused workers beat five scattered ones; a small task may need one.
 3. Choose harness + model + effort for each part. Trusted `stats` come first; otherwise follow `rules`, `harnesses` and `families`.
-4. Show the plan for information (do not wait for approval). One short line per worker, no wide table: worker name, part, category, agent, model, effort, and a short reason.
+4. Pick the path:
+   - **Direct path:** the task is concrete (it says what to change, not "find what could be better") and fits one or two parts. Skip Steps 4 and 5: after Step 3, send each worker the implementation brief of Step 6 with the task itself (or its part of it) as its item, then go on from Step 6's `foreman wait --phase implement`. The user approves once, at Step 8. In the journal, count it as one item proposed and approved per worker.
+   - **Full path:** everything else, and always for open-ended tasks, reviews and audits: Steps 4 to 9 in order.
+   When unsure, take the full path.
+5. Estimate the cost per worker and in total: tokens from `stats` (`avgCostUsd` for that agent and category when there is one), otherwise a rough guess from the part's size and the price per million tokens in `modelFacts`. Round it ("~$0.50", "~$2"); say "unknown" when there is nothing to go on. Add a one-line note when a worker uses a premium model or `high` effort or above, since that is where most of the cost goes.
+6. Show the plan for information (do not wait for approval). One short line per worker, no wide table: worker name, part, category, agent, model, effort, files it writes, estimated cost, and a short reason. Then one line: the path (direct or full) and the total estimate.
 
 ## Step 3: open the workers
 
@@ -91,14 +98,14 @@ When all are done, run `foreman status --task <slug> --json`. Every worker must 
 
 ## Step 5: one list for the user
 
-Read all `proposals.md` files in one command. Merge duplicates, drop vague items, sort by weight, and show one numbered list with authors:
+Read all `proposals.md` files in one command. Merge duplicates, drop vague items, sort by weight, and show one numbered list with authors. Show at most about 12 items: the high and medium ones first; when there are more, fold the rest (usually the low ones) into one line such as "7 more low items; say 'show low' to see them":
 
 ```
 1. [high] api/auth.ts: token never expires -> add exp and check it   (sec1)
 2. [medium] /login has no rate limit -> add one                      (sec2)
 ```
 
-Keep each line short; the author goes on its own line if it does not fit. Ask which items to do (the user may answer like "1 and 3 yes, 2 no") and wait. For each worker, note how many items it proposed and how many were approved and rejected.
+Keep each line short; the author goes on its own line if it does not fit. Ask which items to do and wait. Say the short answers that work: "all", "high" (every high item), "none", or numbers such as "1 3 5" (the user may also answer like "1 and 3 yes, 2 no"). For each worker, note how many items it proposed and how many were approved and rejected.
 
 ## Step 6: implementation brief
 

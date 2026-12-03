@@ -3,6 +3,9 @@
 export const PREF_FLAGS = Object.freeze({
   '--auto-answer': 'autoAnswer',
   '--include-uncommitted': 'includeUncommitted',
+  // Not an answer: the desktop prompt's tab asks foreman to report how the
+  // start ended (OSC 7501), so every Herdr client shows success or the reason.
+  '--report-status': 'reportStatus',
 });
 
 // The same answers given as "no": the box was left off, so the user answers the questions themselves.

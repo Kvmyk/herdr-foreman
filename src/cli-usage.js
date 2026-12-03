@@ -38,7 +38,7 @@ export const usageOf = (name) => USAGE[name] ?? null;
 
 export const commandUsage = (name) => `Usage: ${USAGE[name]}\n`;
 
-function distance(a, b) {
+export function distance(a, b) {
   const row = Array.from({ length: b.length + 1 }, (_, j) => j);
   for (let i = 1; i <= a.length; i++) {
     let prev = row[0];

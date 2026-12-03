@@ -268,7 +268,7 @@ export default class Foreman extends View {
       return;
     }
     const where = this.where;
-    const flags = ["--backend", "app", ...(this.leader !== this.configLeader ? ["--leader", this.leader] : []), ...(this.base ? ["--base", this.base] : []), ...(this.prefs.answer ? ["--auto-answer"] : ["--no-auto-answer"]), ...(this.prefs.uncommitted ? ["--include-uncommitted"] : ["--no-include-uncommitted"])];
+    const flags = ["--backend", "app", ...(this.leader !== this.configLeader ? ["--leader", this.leader] : []), ...(this.base ? ["--base", this.base] : []), ...(this.prefs.answer ? ["--auto-answer"] : ["--no-auto-answer"]), ...(this.prefs.uncommitted ? ["--include-uncommitted"] : ["--no-include-uncommitted"]), "--report-status"];
     // On Windows the tab is a PowerShell that keeps telling Herdr its folder,
     // and the task reaches foreman in a file (see startArgv in folder.js).
     const windows = window()?.platform === "windows" && local(f);
@@ -292,7 +292,9 @@ export default class Foreman extends View {
     try {
       // A terminal of its own: no time limit, and foreman opens the leader tab, then ends.
       run("tab.new", { name: "foreman", space: f?.space, folder: where, argv });
-      notify({ title: "foreman", body: `Started: ${clip(firstLine(task), 80)}`, level: "success" });
+      // Only the start of the tab is known here: the tab itself reports how it
+      // ended (--report-status: done, or error with the reason) on every client.
+      notify({ title: "foreman", body: `Starting: ${clip(firstLine(task), 80)}`, level: "info" });
     } catch (err) {
       notify({ title: "foreman could not start", body: String(err?.message ?? err), level: "error", timeout: 15000 });
     }

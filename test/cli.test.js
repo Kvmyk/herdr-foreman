@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
-import { main, route } from '../src/cli.js';
+import { main, route, confirm } from '../src/cli.js';
 import { fakeRun } from './helpers.js';
 import { usageOf, START_USAGE } from '../src/cli-usage.js';
 
@@ -452,7 +452,9 @@ test('--help lists every subcommand of the reference table, the shortcuts and ex
   assert.ok(names.length >= 10);
   const h = harness();
   await main(['--help'], h.deps);
-  for (const name of names) assert.match(h.out(), new RegExp(`^  ${name}( |$)`, 'm'), `${name} is missing from --help`);
+  const l = harness();
+  assert.equal(await main(['help', 'leader'], l.deps), 0);
+  for (const name of names) assert.match(`${h.out()}${l.out()}`, new RegExp(`^  ${name}( |$)`, 'm'), `${name} is missing from --help and help leader`);
   assert.match(h.out(), /Ctrl\+Shift\+Y/);
   assert.match(h.out(), /^Examples:/m);
   assert.match(h.out(), /--auto-answer/);
@@ -723,4 +725,115 @@ test('prompt says when the text never reached the input, so pressing enter would
   assert.equal(await main(['prompt', '--task', 'fix-login', 'w1', 'go on with the task'], h.deps), 0);
   assert.equal(run.calls.filter((c) => c.args[0] === 'keys').length, 0);
   assert.match(h.out(), /sent to w1, not submitted: the prompt never showed in w1's input .*then send it again/);
+});
+
+test('--help is short and about the user; help leader lists the leader subcommands', async () => {
+  const h = harness();
+  await main(['--help'], h.deps);
+  assert.ok(h.out().split('\n').length <= 45, 'the user help fits one screen');
+  for (const name of ['new', 'setup', 'runs', 'watch', 'diff', 'resume', 'cleanup']) assert.match(h.out(), new RegExp(`^  ${name}( |$)`, 'm'));
+  for (const name of ['spawn', 'keys', 'journal']) assert.doesNotMatch(h.out(), new RegExp(`^  ${name} `, 'm'));
+  assert.match(h.out(), /foreman help leader/);
+  const l = harness();
+  await main(['help', 'leader'], l.deps);
+  for (const name of ['spawn', 'wait', 'merge', 'land', 'prompt', 'read', 'keys', 'journal']) assert.match(l.out(), new RegExp(`^  ${name} `, 'm'));
+  assert.equal(route(['help', 'me', 'fix', 'it']).kind, 'start');
+});
+
+test('a lone subcommand typo or a subcommand without --task does not start a leader', async () => {
+  for (const argv of [['statsu'], ['status'], ['wait'], ['merge'], ['stauts']]) {
+    const h = harness();
+    assert.equal(await main(argv, h.deps), 2, argv.join(' '));
+    assert.deepEqual(h.calls, []);
+    assert.match(h.err(), /Usage: foreman /);
+  }
+  const t = harness();
+  await main(['statsu'], t.deps);
+  assert.match(t.err(), /Did you mean "foreman status"\?/);
+  assert.match(t.err(), /foreman -- statsu/);
+  const b = harness();
+  await main(['status'], b.deps);
+  assert.match(b.err(), /missing --task/);
+  assert.match(b.err(), /foreman -- status/);
+  assert.deepEqual(route(['--', 'status']), { kind: 'start', task: 'status' });
+  assert.deepEqual(route(['refactor']), { kind: 'start', task: 'refactor' });
+});
+
+test('a task of one or two words at a terminal asks before a leader starts', async () => {
+  const tty = { isTTY: true };
+  const asked = [];
+  const run = async (argv, answer) => {
+    const h = harness({}, { deps: { stdin: tty, confirm: async (o) => { asked.push(o); return answer; } } });
+    h.deps.stdout.isTTY = true;
+    const code = await main(argv, h.deps);
+    return { code, h };
+  };
+  const no = await run(['refactor'], false);
+  assert.equal(no.code, 0);
+  assert.deepEqual(no.h.calls, []);
+  assert.match(no.h.out(), /Nothing started/);
+  assert.match(asked[0].question, /Start a leader for "refactor"\? \[Y\/n\]/);
+  assert.equal(asked[0].defaultYes, true);
+  const yes = await run(['fix', 'tests'], true);
+  assert.deepEqual(yes.h.calls, [['start', 'fix tests']]);
+  asked.length = 0;
+  const long = await run(['fix the login page'], false);
+  assert.deepEqual(long.h.calls, [['start', 'fix the login page']]);
+  const dashed = await run(['--', 'status'], false);
+  assert.deepEqual(dashed.h.calls, [['start', 'status']]);
+  assert.equal(asked.length, 0);
+  const script = harness({}, { deps: { stdin: { isTTY: false }, confirm: async () => { throw new Error('asked'); } } });
+  assert.equal(await main(['refactor'], script.deps), 0);
+  assert.deepEqual(script.calls, [['start', 'refactor']]);
+});
+
+test('confirm with defaultYes takes an empty answer as yes and n as no', async () => {
+  const { PassThrough } = await import('node:stream');
+  const ask = async (text, defaultYes) => {
+    const stdin = new PassThrough();
+    const stdout = new PassThrough();
+    const p = confirm({ stdin, stdout, question: '? ', defaultYes });
+    stdin.write(`${text}\n`);
+    return p;
+  };
+  assert.equal(await ask('', true), true);
+  assert.equal(await ask('n', true), false);
+  assert.equal(await ask('', false), false);
+  assert.equal(await ask('y', false), true);
+});
+
+test('an unknown --task names the closest run and foreman runs', async () => {
+  const h = harness({}, { deps: { readdir: () => ['fix-login.json', 'add-dark-mode.json', 'notes.txt'] } });
+  assert.equal(await main(['status', '--task', 'fix-logn'], h.deps), 2);
+  assert.match(h.err(), /no foreman run named "fix-logn"\. Did you mean "fix-login"\? "foreman runs" lists your runs\./);
+  const far = harness({}, { deps: { readdir: () => ['fix-login.json'] } });
+  assert.equal(await main(['show', '--task', 'something-else'], far.deps), 2);
+  assert.doesNotMatch(far.err(), /Did you mean/);
+  assert.match(far.err(), /"foreman runs" lists your runs/);
+});
+
+test('--report-status: in a Herdr app terminal the start reports working, then done or error (OSC 7501)', async () => {
+  const { statusSeq } = await import('../src/status.js');
+  assert.deepEqual(route(['--backend', 'app', '--no-auto-answer', '--report-status', '--', 'fix', 'it']),
+    { kind: 'start', task: 'fix it', backend: 'app', prefs: { autoAnswer: false, reportStatus: true } });
+  const go = async (ops, { env = { HC_TERMINAL_ID: 't1' }, argv = ['--report-status', '--', 'fix', 'it'] } = {}) => {
+    const seen = [];
+    const h = harness({ start: async (o) => { seen.push(o); return { ok: true, slug: 'fix-it' }; }, ...ops }, { deps: { env } });
+    h.deps.stdout.isTTY = true;
+    const code = await main(argv, h.deps);
+    return { code, h, seen };
+  };
+  const ok = await go();
+  assert.equal(ok.code, 0);
+  assert.ok(ok.h.out().startsWith(statusSeq({ state: 'working', msg: 'Starting the leader' })));
+  assert.ok(ok.h.out().includes(statusSeq({ state: 'done', msg: 'The leader is working on fix-it' })));
+  assert.deepEqual(ok.seen[0].prefs, {}, 'reportStatus is not passed on to the leader');
+  const bad = await go({ start: async () => ({ ok: false, message: 'claude is not installed on this computer.\nmore' }) });
+  assert.equal(bad.code, 1);
+  assert.ok(bad.h.out().includes(statusSeq({ state: 'error', msg: 'claude is not installed on this computer.' })));
+  const threw = await go({ start: async () => { throw new Error('herdr-core is not running'); } });
+  assert.equal(threw.code, 1);
+  assert.ok(threw.h.out().includes(statusSeq({ state: 'error', msg: 'herdr-core is not running' })));
+  assert.ok(!(await go({}, { env: {} })).h.out().includes('7501'));
+  assert.ok(!(await go({}, { argv: ['--', 'fix', 'it'] })).h.out().includes('7501'));
 });
