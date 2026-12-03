@@ -92,6 +92,68 @@ export async function waitForTrust({ herdr, name, kind, sleep, waitMs, stepMs = 
   return 'timeout';
 }
 
+// The configured leader is not installed: which installed agents can lead
+// instead, and the two ways to pick one (this task only, or the default).
+export function missingLeader(kind, installed, { task = '', platform = process.platform, configFile = 'config.json' } = {}) {
+  const head = `${kind} is not installed on this computer, so foreman cannot start it as the leader.`;
+  if (!installed.length) return `${head} No other agent that can lead is installed either. Install one of ${HERDR_KINDS.join(', ')} and sign in, then run foreman setup.`;
+  const example = task.trim() ? shellQuote(task.trim().split(/\r?\n/)[0], platform) : '"<task>"';
+  return `${head} Installed agents that can lead: ${installed.join(', ')}. Start this task with one of them: foreman --leader ${installed[0]} ${example}. To make one the default, put "leader": "${installed[0]}" in ${configFile}.`;
+}
+
+// What the user does when the task could not be handed over: answer what the
+// leader's screen asks (if anything), then send the prompt by hand.
+function byHand({ kind, screen, slug, leader, foremanCmd, backendFlag, prompt, platform, why }) {
+  const asks = describeBlocked({ kind, screen, task: slug, name: leader, foremanCmd });
+  const answer = asks ? ` The leader ${asks}. Then run:` : ' Answer it there, then run:';
+  return `${why}${answer} ${foremanCmd} prompt --task ${slug}${backendFlag} ${leader} ${shellQuote(prompt, platform)}`;
+}
+
+// After the leader's agent started: wait out a folder-trust question, then
+// hand over the prompt. { text }: what to tell the user (the leader pane stays
+// open either way); { failed }: the leader was closed before it got the task.
+// A prompt that fails to send is not a failure of the start: the pane is open,
+// so the user gets the command that sends it by hand.
+export async function handOver({
+  herdr, leader, kind, started, paneId, prompt, slug, prefs = {}, sleep, progress = () => {}, trustWaitMs = 180000,
+  foremanCmd = 'foreman', backendFlag = '', platform = process.platform,
+}) {
+  let ready = started.ok;
+  const readScreen = async () => screenTail(await Promise.resolve().then(() => herdr.agentRead(leader)).catch(() => ''));
+  // The leader runs in the user's own project, so a trust question is theirs
+  // to answer. foreman waits for that answer and then hands over the task; the
+  // command to do it by hand is shown only when the wait runs out.
+  const asked = !ready && started.code !== 'agent_exited' && trustWaitMs > 0 ? classifyScreen(kind, await readScreen()) : null;
+  // The user chose auto-answer: they already accepted responsibility, so foreman answers the leader's
+  // folder-trust question too, when the screen shows which option means yes.
+  if (asked?.type === 'trust') {
+    if (prefs.autoAnswer && asked.keys) {
+      progress(`${kind} asks whether to trust this folder; answering yes because you chose auto-answer...`);
+      await Promise.resolve().then(() => herdr.agentKeys(leader, asked.keys)).catch(() => {});
+    } else {
+      progress(`${kind} asks whether to trust this folder. Answer it in the leader's tab; foreman waits up to ${Math.round(trustWaitMs / 60000) || 1} min and then gives it the task...`);
+    }
+    const answer = await waitForTrust({ herdr, name: leader, kind, sleep, waitMs: trustWaitMs });
+    if (answer === 'gone') return { failed: 'The leader was closed before it got the task (was the answer to "trust this folder?" no?). Run foreman again when you want to start it.' };
+    ready = answer === 'ready';
+  }
+  const hand = async (why) => byHand({ kind, screen: await readScreen(), slug, leader, foremanCmd, backendFlag, prompt, platform, why });
+  if (!ready) return { text: await hand(`The leader is waiting for an answer in pane ${paneId} (${started.message}).`) };
+  let sent;
+  try {
+    sent = await herdr.agentPrompt(leader, prompt, { kind });
+  } catch (err) {
+    return { text: await hand(`The leader started in pane ${paneId}, but foreman could not give it the task (${err?.message ?? err}).`) };
+  }
+  let text = `The leader (${kind}) is working on "${slug}" in the foreman tab; switch to it to follow along. `
+    + `"${foremanCmd} watch --task ${slug}" shows the workers once it starts them, and "${foremanCmd} runs" lists your runs.`;
+  // The text may still sit in the leader's input: say how to look and how to send it.
+  if (sent?.submitted === false) {
+    text += ` The task may not have been submitted: look at the leader with "${foremanCmd} read --task ${slug}${backendFlag} ${leader}" and, if the text is still in its input, send "${foremanCmd} keys --task ${slug}${backendFlag} ${leader} enter".`;
+  }
+  return { text };
+}
+
 export async function startForeman({
   task, cwd, env, herdr, git, which, config, paths, homedir, exists, spawnDetached, attach, sleep, writeFile, mkdir,
   foremanCmd = 'foreman', instructionsPath = INSTRUCTIONS_PATH, report = () => {}, progress = () => {}, platform = process.platform, prefs = {},
@@ -117,7 +179,7 @@ export async function startForeman({
     config = { ...config, leader: prefs.leader };
   }
   if (prefs.base && !(await git.branchExists(repo, prefs.base))) return failed(`The branch "${prefs.base}" does not exist in ${repo}. Check the name (git branch lists them) and try again.`);
-  if (!which(config.leader)) return failed(`${config.leader} is not installed on this computer, so foreman cannot start. Install it and sign in, then try again.`);
+  if (!which(config.leader)) return failed(missingLeader(config.leader, HERDR_KINDS.filter((k) => k !== config.leader && which(k)), { task, platform, configFile: paths.config }));
 
   // A resumed run brings its own slug and prompt; its files were checked when it started.
   const { files, missing } = fixedPrompt ? { files: [], missing: [] } : await resolveMentions({ task, cwd, repo, exists, git });
@@ -190,47 +252,18 @@ export async function startForeman({
   });
   const paneId = started.pane ?? place.paneId;
   if (!paneId) return failed(`The leader could not start: ${started.message}`);
-  let message;
-  let ready = started.ok;
-  const readScreen = async () => screenTail(await Promise.resolve().then(() => herdr.agentRead(leader)).catch(() => ''));
-  // The leader runs in the user's own project, so a trust question is theirs
-  // to answer. foreman waits for that answer and then hands over the task; the
-  // command to do it by hand is shown only when the wait runs out.
-  let asked = !ready && started.code !== 'agent_exited' && trustWaitMs > 0 ? classifyScreen(config.leader, await readScreen()) : null;
-  // The user chose auto-answer: they already accepted responsibility, so foreman answers the leader's
-  // folder-trust question too, when the screen shows which option means yes.
-  if (asked?.type === 'trust') {
-    if (prefs.autoAnswer && asked.keys) {
-      progress(`${config.leader} asks whether to trust this folder; answering yes because you chose auto-answer...`);
-      await Promise.resolve().then(() => herdr.agentKeys(leader, asked.keys)).catch(() => {});
-    } else {
-      progress(`${config.leader} asks whether to trust this folder. Answer it in the leader's tab; foreman waits up to ${Math.round(trustWaitMs / 60000) || 1} min and then gives it the task...`);
-    }
-    const answer = await waitForTrust({ herdr, name: leader, kind: config.leader, sleep, waitMs: trustWaitMs });
-    if (answer === 'gone') return failed(`The leader was closed before it got the task (was the answer to "trust this folder?" no?). Run foreman again when you want to start it.`);
-    ready = answer === 'ready';
-  }
-  if (ready) {
-    const sent = await herdr.agentPrompt(leader, prompt, { kind: config.leader });
-    message = `Leader "${leader}" (${config.leader}) started in pane ${paneId} for task "${slug}".`;
-    // The text may still sit in the leader's input: say how to look and how to send it.
-    if (sent?.submitted === false) {
-      const backendFlag = app && !inside ? ' --backend app' : '';
-      message += ` The task may not have been submitted: look at the leader with "${foremanCmd} read --task ${slug}${backendFlag} ${leader}" and, if the text is still in its input, send "${foremanCmd} keys --task ${slug}${backendFlag} ${leader} enter".`;
-    }
-  } else {
-    const backendFlag = app && !inside ? ' --backend app' : '';
-    const screen = await readScreen();
-    const asks = describeBlocked({ kind: config.leader, screen, task: slug, name: leader, foremanCmd });
-    const answer = asks ? ` The leader ${asks}. Then run:` : ' Answer it there, then run:';
-    message = `The leader is waiting for an answer in pane ${paneId} (${started.message}).${answer} ${foremanCmd} prompt --task ${slug}${backendFlag} ${leader} ${shellQuote(prompt, platform)}`;
-  }
+  const backendFlag = app && !inside ? ' --backend app' : '';
+  const message = await handOver({
+    herdr, leader, kind: config.leader, started, paneId, prompt, slug, prefs, sleep, progress, trustWaitMs, foremanCmd, backendFlag, platform,
+  });
+  if (message.failed) return failed(message.failed);
 
-  report(message);
+  report(message.text);
   const dirty = files.filter((f) => f.dirty).map((f) => f.path);
   if (dirty.length) report(`Note: ${dirty.join(', ')} ${dirty.length > 1 ? 'have' : 'has'} changes you have not committed. Workers start from your last commit, so they will not see those changes.`);
   // The Herdr app is a window, not a terminal to attach to: open it if it is closed.
   if (!inside && !app) attach();
   if (!inside && app && !(await herdr.appRunning())) spawnDetached(herdr.appBin, []);
-  return { ok: true, slug, leader, paneId, message, tab: 'foreman' };
+  return { ok: true, slug, leader, paneId, message: message.text, tab: 'foreman' };
 }
+

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { buildLeaderPrompt, shellQuote, startForeman, leaderName, spaceOfRepo, waitForTrust, INSTRUCTIONS_PATH } from '../src/start.js';
+import { buildLeaderPrompt, shellQuote, startForeman, leaderName, spaceOfRepo, waitForTrust, handOver, missingLeader, INSTRUCTIONS_PATH } from '../src/start.js';
 import { DEFAULT_CONFIG } from '../src/config.js';
 
 const repo = path.resolve('/code/shop');
@@ -337,6 +337,7 @@ test('--leader starts that agent for this task only; an unknown kind or a missin
   assert.match(unknown.message, /"nope" is not an agent foreman can start/);
   const missing = await startForeman({ ...deps, task: 'fix it', prefs: { leader: 'codex' } });
   assert.match(missing.message, /codex is not installed/);
+  assert.match(missing.message, /Installed agents that can lead: claude\. Start this task with one of them: foreman --leader claude "fix it"/);
 });
 
 test('--base must be a local branch and is passed on to the leader', async () => {
@@ -464,7 +465,9 @@ test('a leader that asks to trust the folder gets the task once the question is 
   const r = await startForeman({ ...f.deps, task: 'fix it', progress: (m) => lines.push(m) });
   assert.equal(r.ok, true);
   assert.deepEqual(f.log.filter(([k]) => k === 'prompt').map(([, p]) => p.name), ['fix-it-lead']);
-  assert.match(r.message, /Leader "fix-it-lead" \(claude\) started in pane t9/);
+  assert.match(r.message, /The leader \(claude\) is working on "fix-it" in the foreman tab/);
+  assert.doesNotMatch(r.message, /pane t9/);
+  assert.equal(r.paneId, 't9');
   assert.doesNotMatch(r.message, /foreman prompt --task/);
   assert.match(lines.at(-1), /claude asks whether to trust this folder\. Answer it in the leader's tab; foreman waits up to 3 min/);
   // Two looks at the question, one while the agent still loads, one when it is ready.
@@ -477,7 +480,7 @@ test('an agent that reports no status gets the task once its screen has been fre
   f.deps.herdr.agentList = async () => (f.log.some(([k]) => k === 'start') ? [{ name: 'lead', agent_status: 'unknown' }] : []);
   const r = await startForeman({ ...f.deps, task: 'fix it' });
   assert.equal(f.log.filter(([k]) => k === 'prompt').length, 1);
-  assert.match(r.message, /Leader "lead" \(claude\) started/);
+  assert.match(r.message, /The leader \(claude\) is working on/);
   assert.equal(slept.length, 3);
 });
 
@@ -575,4 +578,58 @@ test("with auto-answer the leader's folder-trust dialog is answered too", async 
   assert.match(r.message, /may not have been submitted/);
   assert.match(r.message, /read --task fix-it/);
   assert.match(r.message, /keys --task fix-it [a-z]+ enter/);
+});
+
+test('the success message is plain words with next steps, without the pane id', async () => {
+  const { deps } = fakes();
+  const r = await startForeman({ ...deps, task: 'fix it' });
+  assert.equal(r.ok, true);
+  assert.equal(r.paneId, 'w1:p9');
+  assert.doesNotMatch(r.message, /pane|w1:p9/);
+  assert.match(r.message, /foreman watch --task fix-it/);
+  assert.match(r.message, /foreman runs/);
+});
+
+test('missingLeader lists installed agents that can lead, or says how to get one', () => {
+  const some = missingLeader('claude', ['codex', 'opencode'], { task: 'fix it\nmore', platform: 'linux', configFile: '/c/config.json' });
+  assert.match(some, /claude is not installed/);
+  assert.match(some, /Installed agents that can lead: codex, opencode/);
+  assert.match(some, /foreman --leader codex "fix it"\./);
+  assert.match(some, /put "leader": "codex" in \/c\/config\.json/);
+  const none = missingLeader('claude', []);
+  assert.match(none, /No other agent that can lead is installed/);
+  assert.match(none, /foreman setup/);
+});
+
+test('a prompt that throws while the leader pane is open gives the command to send it by hand', async () => {
+  const { deps, log } = fakes();
+  deps.herdr.agentPrompt = async () => { throw new Error('socket closed'); };
+  deps.herdr.agentRead = async () => 'Welcome!\n> ';
+  const r = await startForeman({ ...deps, task: 'fix it' });
+  assert.equal(r.ok, true);
+  assert.equal(r.paneId, 'w1:p9');
+  assert.match(r.message, /The leader started in pane w1:p9, but foreman could not give it the task \(socket closed\)/);
+  assert.match(r.message, /foreman prompt --task fix-it lead "You are the foreman leader/);
+  assert.equal(log.filter(([k]) => k === 'start').length, 1);
+});
+
+test('handOver: ready sends once; not ready and no trust question gives the command; a closed leader fails', async () => {
+  const sent = [];
+  const herdr = { agentPrompt: async (n, t) => { sent.push([n, t]); return { submitted: true }; }, agentRead: async () => '> ' };
+  const base = { herdr, leader: 'lead', kind: 'claude', paneId: 'p1', prompt: 'do it', slug: 's', sleep: async () => {}, platform: 'linux' };
+  const ok = await handOver({ ...base, started: { ok: true } });
+  assert.deepEqual(sent, [['lead', 'do it']]);
+  assert.match(ok.text, /is working on "s"/);
+  const waiting = await handOver({ ...base, started: { ok: false, code: 'agent_not_ready', message: 'slow' } });
+  assert.equal(sent.length, 1);
+  assert.match(waiting.text, /waiting for an answer in pane p1 \(slow\).*foreman prompt --task s lead "do it"/);
+  let reads = 0;
+  const gone = await handOver({
+    ...base,
+    herdr: { ...herdr, agentRead: async () => (reads++ ? '> ' : TRUST), agentList: async () => [] },
+    started: { ok: false, code: 'agent_not_ready', message: 'trust' },
+  });
+  assert.match(gone.failed, /closed before it got the task/);
+  const unsure = await handOver({ ...base, herdr: { ...herdr, agentPrompt: async () => ({ submitted: false }) }, started: { ok: true }, backendFlag: ' --backend app' });
+  assert.match(unsure.text, /may not have been submitted.*foreman keys --task s --backend app lead enter/);
 });
