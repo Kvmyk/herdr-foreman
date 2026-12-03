@@ -1,7 +1,43 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { main } from '../src/cli.js';
 import { buildBrief, summarizeModels } from '../src/brief.js';
 import { builtinKnowledge } from '../src/knowledge.js';
+
+test('brief caches successful probes briefly, skips versions, and accepts --refresh', async () => {
+  const files = new Map();
+  const calls = [];
+  let now = Date.parse('2026-01-01');
+  const deps = {
+    env: {},
+    cwd: process.cwd(),
+    paths: { agentsCache: 'agents', journal: 'journal', modelsDevCache: 'models' },
+    homedir: process.cwd(),
+    now: () => now,
+    which: (kind) => kind === 'claude' ? '/bin/claude' : null,
+    readFile: (file) => {
+      if (!files.has(file)) throw Object.assign(new Error('missing'), { code: 'ENOENT' });
+      return files.get(file);
+    },
+    readJson: (file) => files.has(file) ? JSON.parse(files.get(file)) : null,
+    writeFile: (file, value) => files.set(file, value),
+    fetchImpl: async () => ({ ok: true, json: async () => ({}) }),
+    run: async (cmd, args, options) => {
+      if (cmd === 'git') return { code: 1 };
+      calls.push({ args, timeoutMs: options.timeoutMs });
+      return { code: 0, stdout: '{"loggedIn":true,"authMethod":"claude.ai"}' };
+    },
+    stdout: { write: () => {} },
+    stderr: { write: (message) => assert.fail(message) },
+  };
+  assert.equal(await main(['brief', '--json'], deps), 0);
+  assert.equal(await main(['brief', '--json'], deps), 0);
+  assert.equal(calls.length, 1);
+  assert.equal(await main(['brief', '--json', '--refresh'], deps), 0);
+  now += 60000;
+  assert.equal(await main(['brief', '--json'], deps), 0);
+  assert.deepEqual(calls, Array.from({ length: 3 }, () => ({ args: ['auth', 'status'], timeoutMs: 4000 })));
+});
 
 const knowledge = builtinKnowledge();
 const agents = [

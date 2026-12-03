@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { which, run } from '../src/run.js';
 
 test('which finds .cmd shim via PATHEXT on win32', () => {
@@ -28,10 +28,10 @@ test('which returns null when missing', () => {
   assert.equal(which('nope', { platform: 'linux', env: { PATH: '/usr/bin' }, exists: () => false }), null);
 });
 
-test('which finds a program by listing its PATH folder, ignoring case on Windows', () => {
+test('which finds an executable in PATH, ignoring case on Windows', () => {
   const dir = mkdtempSync(join(tmpdir(), 'fm-which-'));
   const name = process.platform === 'win32' ? 'Tool.CMD' : 'tool';
-  writeFileSync(join(dir, name), '');
+  writeFileSync(join(dir, name), '', { mode: 0o755 });
   const env = { PATH: [join(dir, 'missing'), dir].join(process.platform === 'win32' ? ';' : ':'), PATHEXT: '.EXE;.CMD' };
   const found = which('tool', { env });
   assert.equal(found?.toLowerCase(), join(dir, process.platform === 'win32' ? 'tool.CMD' : 'tool').toLowerCase());
@@ -59,6 +59,42 @@ test('run times out', async () => {
   const res = await run(process.execPath, ['-e', 'setTimeout(() => {}, 5000)'], { timeoutMs: 200 });
   assert.equal(res.timedOut, true);
   assert.equal(res.code, null);
+});
+
+test('which skips directories and nonexecutable files and sees replacements', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'foreman-path-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dirs = ['first', 'second', 'third'].map((name) => join(dir, name));
+  dirs.forEach((folder) => mkdirSync(folder));
+  const windows = process.platform === 'win32';
+  const name = windows ? 'agent-test.CMD' : 'agent-test';
+  const [first, second, third] = dirs.map((folder) => join(folder, name));
+  mkdirSync(first);
+  if (!windows) writeFileSync(second, '', { mode: 0o644 });
+  writeFileSync(third, '', { mode: 0o755 });
+  const options = { env: { PATH: dirs.join(delimiter), PATHEXT: '.CMD' } };
+  assert.equal(which(name, { ...options, listings: new Map() }), third);
+  rmSync(third);
+  assert.equal(which(name, options), null);
+  rmSync(first, { recursive: true });
+  writeFileSync(first, '', { mode: 0o755 });
+  assert.equal(which(name, { ...options, listings: new Map() }), first);
+});
+
+test('run kills a descendant that keeps stdout open after its parent exits', { skip: process.platform === 'win32', timeout: 10000 }, async () => {
+  const program = `
+    const { spawn } = require('node:child_process');
+    const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 8000)'], {
+      stdio: ['ignore', 'inherit', 'inherit'],
+    });
+    console.log(child.pid);
+    child.unref();
+  `;
+  const before = Date.now();
+  const res = await run(process.execPath, ['-e', program], { timeoutMs: 2000 });
+  assert.match(res.stdout, /^\d+/);
+  assert.equal(res.timedOut, true);
+  assert.ok(Date.now() - before < 6500, 'descendant kept the pipes open');
 });
 
 test('run rejects a missing program with ENOENT', async () => {

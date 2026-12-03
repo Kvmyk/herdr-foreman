@@ -36,7 +36,7 @@ function readJson(file) {
 export function realDeps() {
   return {
     run,
-    which: (name) => which(name),
+    which: (name, options) => which(name, options),
     env: process.env,
     cwd: process.cwd(),
     homedir: os.homedir(),

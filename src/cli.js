@@ -126,7 +126,7 @@ More: docs/troubleshooting.md, docs/faq.md and https://github.com/Kvmyk/herdr-fo
 // and which positional arguments are valid.
 const COMMANDS = {
   agents: { flags: { '--json': false, '--quick': false }, positionals: (p) => p.length === 0 },
-  brief: { flags: { '--json': false }, positionals: (p) => p.length === 0 },
+  brief: { flags: { '--json': false, '--refresh': false }, positionals: (p) => p.length === 0 },
   spawn: { flags: { '--task': true, '--new-tab': false, '--effort': true, '--full': false, '--auto': false, '--include-uncommitted': false, '--branch': true, '--base': true, '--json': false }, required: ['--task'], positionals: (p) => p.length > 0 && p.every((s) => SPEC_PATTERN.test(s)) },
   wait: { flags: { '--task': true, '--phase': true, '--only': true, '--timeout': true, '--json': false }, required: ['--task'], positionals: (p) => p.length === 0 },
   status: { flags: { '--task': true, '--json': false }, required: ['--task'], positionals: (p) => p.length === 0 },
@@ -301,15 +301,32 @@ function defaultOps(deps) {
         return null;
       }
     },
-    async brief() {
+    async brief({ refresh = false } = {}) {
       const cfg = config();
       const g = git();
-      const repo = await g.toplevel(deps.cwd);
-      const repoDirty = repo ? await g.isDirty(repo) : null;
-      const [agents, know] = await Promise.all([
-        inv(),
+      const now = deps.now();
+      const file = deps.paths.agentsCache && `${deps.paths.agentsCache}.brief`;
+      const saved = file && !refresh ? deps.readJson(file) : null;
+      const entries = Array.isArray(saved) ? saved.filter((entry) =>
+        Number.isFinite(entry?.at) && now >= entry.at && now - entry.at < 60000
+        && entry.agent?.status === 'ready' && Array.isArray(entry.agent.models)) : [];
+      const [agents, know, repoDirty] = await Promise.all([
+        inventory({
+          run: deps.run, which: deps.which, env: deps.env, readJson: deps.readJson, exists: deps.exists,
+          home: deps.homedir, exclude: cfg.excludeKinds, versions: false, timeoutMs: 4000,
+          cached: entries.map(({ agent }) => agent),
+        }),
         loadKnowledge({ paths: deps.paths, fetchImpl: deps.fetchImpl, readFile: deps.readFile, writeFile: deps.writeFile, now: deps.now(), knowledgeUrl: cfg.knowledgeUrl }),
+        g.toplevel(deps.cwd).then((repo) => repo ? g.isDirty(repo) : null),
       ]);
+      if (file) {
+        saveAgents({ writeFile: deps.writeFile, file: deps.paths.agentsCache }, agents);
+        const ready = agents.filter((agent) => agent.status === 'ready')
+          .map((agent) => entries.find((entry) => entry.agent === agent) ?? { at: now, agent });
+        try {
+          deps.writeFile(file, JSON.stringify(ready));
+        } catch { /* brief can still use the live results */ }
+      }
       return buildBrief({
         agents,
         knowledge: know.knowledge,
@@ -597,7 +614,7 @@ export async function main(argv, deps) {
         print(await ops.inventory({ versions: !r.flags['--quick'] }), (v) => stdout.write(`${fmt.formatAgents(v, ui)}\n`));
         return 0;
       case 'brief':
-        print(await ops.brief(), forPerson((v) => stdout.write(`${fmt.formatBrief(v, ui)}\n`)));
+        print(await ops.brief({ refresh: r.flags['--refresh'] === true }), forPerson((v) => stdout.write(`${fmt.formatBrief(v, ui)}\n`)));
         return 0;
       case 'spawn': {
         const res = await ops.spawn({
