@@ -16,7 +16,7 @@ Yes. One signed-in agent is enough: it leads, and every worker is another sessio
 
 ## How is this different from subagents?
 
-Subagents run inside one agent tool, and what you can see and control depends on that tool. foreman workers are separate agent programs, possibly from different vendors, each in its own pane and git worktree, and you approve a numbered list before they implement. The price is overhead; see [Why foreman](../README.md#why-foreman).
+Subagents run inside one agent tool, and what you can see and control depends on that tool. foreman workers are separate agent programs, possibly from different vendors, each in its own pane and git worktree, and nothing lands on your branch without your OK (larger tasks are also proposed to you as a numbered list before workers implement). The price is overhead; see [Why foreman](../README.md#why-foreman).
 
 ## Does it cost money?
 
@@ -44,7 +44,7 @@ Workers are given their own copies of your project (git worktrees in `~/.herdr-f
 
 ## What does it never do?
 
-foreman's own commands never push and never open a pull request. That agents do not push, change nothing before you approve the list and do not land without asking are instructions to them, backed on workers by a push guard that stops accidents but is not a wall. [Safety](../README.md#safety) says what is enforced and how.
+foreman's own commands never push and never open a pull request. That agents do not push, do not land anything without your OK and, on open-ended or audit tasks, change nothing before you approve the list are instructions to them, backed on workers by a push guard that stops accidents but is not a wall. [Safety](../README.md#safety) says what is enforced and how.
 
 ## Does my code leave the computer?
 

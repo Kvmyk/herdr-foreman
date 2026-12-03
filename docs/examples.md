@@ -29,7 +29,7 @@ foreman "users report that exports are sometimes empty; find the cause, look at 
 | `bug1` | follow the export path and its error handling | strong model, high effort |
 | `test1` | write down which cases the tests miss and how to reproduce | medium effort |
 
-The list holds likely causes and proposed fixes. Nothing is implemented before you approve items.
+Because the cause is not known yet, the list holds likely causes and proposed fixes, and nothing is implemented before you approve items.
 
 ## Docs pass
 
@@ -42,6 +42,12 @@ foreman "make the README and docs match what the code does now"
 | `docs1` | README and getting started | medium effort |
 | `docs2` | reference pages against the code | medium effort |
 
-After you approve, each worker edits and commits in its own worktree. The leader collects the commits, checks them and asks before `foreman land`. Look first with `foreman diff --task <slug>`.
+This one is open-ended, so you approve a list first. Then each worker edits and commits in its own worktree. The leader collects the commits, checks them and asks before `foreman land`. Look first with `foreman diff --task <slug>`.
 
-For a change small enough to describe in one sentence, asking a single agent is usually the better choice.
+## A concrete change
+
+```
+foreman "add a --json flag to the export command, with tests"
+```
+
+A concrete task that fits one or two parts gets no proposal list: the workers implement it straight away and you approve once, before anything lands. For a trivial change, asking a single agent is still the cheaper choice.
