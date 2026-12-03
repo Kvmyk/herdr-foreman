@@ -2,6 +2,8 @@
 
 All notable changes to foreman are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Each release on GitHub uses its section from this file.
 
+Convention: each release section starts with a highlight of 1-2 lines saying what changes for the user, before the detailed lists.
+
 ## [Unreleased]
 
 ## [0.15.0] - 2026-11-19

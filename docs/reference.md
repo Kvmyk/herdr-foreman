@@ -2,6 +2,35 @@
 
 The details behind the [README](../README.md) (`foreman --help` shows the commands for people, `foreman help leader` every subcommand): every subcommand, the settings file, what setup changes, token use and how the agent knowledge is kept up to date.
 
+## Contents
+
+- [Supported agents](#supported-agents)
+- [Subcommands](#subcommands)
+- [Files](#files)
+- [Settings (config.json)](#settings-configjson)
+- [Advanced install](#advanced-install-as-a-command-or-set-up-by-hand)
+- [Herdr app: prompt details and what setup changes](#herdr-app-prompt-details-and-what-setup-changes)
+- [Token use](#token-use)
+- [Keeping the knowledge up to date](#keeping-the-knowledge-up-to-date)
+
+## Supported agents
+
+What foreman knows per agent kind (`src/inventory/kinds.js`). An agent must be installed; one that is not ready is left out, with the reason. Auto-mode flags and their risks are in [Safety](../README.md#safety).
+
+| Kind | Ready when | Model choice | `--effort` | Auto mode |
+|---|---|---|---|---|
+| `claude` | `claude auth status` says signed in | `--model` (opus, sonnet, haiku listed) | yes | yes |
+| `codex` ¹ | `codex login status` succeeds and the saved login has not long expired | `-m` (list read from codex's model cache) | no | yes, differs on Windows |
+| `agy` | `agy models` lists models | `--model` | yes; with a model given, the effort comes from the model id | yes |
+| `opencode` | `opencode models` lists models | `--model` | no | yes |
+| `pi` | `pi --list-models` lists models | `--model` | no | never asks |
+| `gemini` ² | `GEMINI_API_KEY`, `GOOGLE_API_KEY` or `GOOGLE_GENAI_USE_VERTEXAI` is set (personal Gemini CLI access ended on 2026-06-18) | `-m` (no list) | no | yes |
+
+¹ Marked as not verified in `kinds.js`.
+² The auto-mode flag is taken from Gemini's documentation.
+
+Other kinds herdr can start (`cursor`, `devin`, `cline`, `omp`, `mastracode`, `copilot`, `kimi`, `kiro`, `droid`, `amp`, `grok`, `hermes`, `kilo`, `qodercli`, `qwen`, `letta`, `maki`, `muse`) show as `unknown` when installed: foreman has no sign-in check, model flag or auto mode for them.
+
 ## Subcommands
 
 | Command | What it does |
@@ -42,12 +71,36 @@ Everything lives in `~/.herdr-foreman/` (set `FOREMAN_HOME` to move it):
 
 | Path | Contents |
 |---|---|
-| `config.json` | Optional: `leader`, `maxWorkers` (default 6), `startTimeoutMs`, `waitTimeoutMs` (default 540000; use 240000 with an API key, whose cache lasts 5 minutes), `lean` (default true), `leaderArgs` (extra leader flags, e.g. `["--effort", "high"]`), `knowledgeUrl` (default: `knowledge/agents.json` on GitHub; `false` turns it off), `excludeKinds`, `autoSetup` (default true; false stops foreman adding or restoring its herdr and Herdr app shortcuts), `worktreeSetup` (a command run in each new worker worktree, e.g. `"npm ci"`), `copyFiles` (globs of untracked files such as `.env*` copied into each worktree), `notifyCommand` (off by default: an argv array run, without a shell, when `foreman wait` returns attention or done, with `{title}` and `{body}` filled in; failures are ignored; e.g. `["curl", "-s", "-H", "Title: {title}", "-d", "{body}", "https://ntfy.sh/my-topic"]`), `launcher` (default false; true keeps a terminal titled `foreman: new task` for starting tasks from the phone, started by `foreman setup` or `foreman launcher --ensure`; set by the answer to `foreman setup`'s one-time question, by `foreman launcher on|off` or by the desktop prompt's Phone launcher switch), `layout` (`"auto"`, the default, and `"tabs"`, each worker in its own tab, chosen automatically on narrow terminals; also `"stack"`: the leader keeps about 40% on the left and up to 4 workers are stacked on the right, more go to a new tab; `"grid"`: the earlier equal columns of up to 3 workers). A `.foreman.json` at the root of a repository can set `worktreeSetup` and `copyFiles` for that repository; it runs commands, so check it in repositories you did not write |
+| `config.json` | Optional settings, see [Settings](#settings-configjson) |
 | `knowledge.override.json` | Optional: your corrections to the knowledge file, deep-merged; families by `id` |
 | `knowledge-cache.json`, `models-dev-cache.json` | The knowledge file and models.dev facts, fetched at most once a day |
 | `journal.jsonl` | Your results |
 | `worktrees/` | Worker worktrees, outside your repository |
 | `runs/` | One record per task, plus worker reports |
+
+## Settings (config.json)
+
+`~/.herdr-foreman/config.json` is optional; set only what you want to change. `foreman config` shows the values in use.
+
+| Key | Default | Effect | Example |
+|---|---|---|---|
+| `leader` | `"claude"` | Agent that leads a run | `"codex"` |
+| `leaderArgs` | `[]` | Extra flags for the leader | `["--effort", "high"]` |
+| `maxWorkers` | `6` | Most workers per spawn | `3` |
+| `excludeKinds` | `[]` | Agent kinds never used | `["opencode"]` |
+| `startTimeoutMs` | `90000` | How long to wait for an agent to start | `180000` |
+| `waitTimeoutMs` | `540000` | Longest single `foreman wait`; with an API key, whose cache lasts 5 minutes, use 240000 | `240000` |
+| `lean` | `true` | Start claude without MCP servers and unused tools | `false` |
+| `layout` | `"auto"` | Worker panes. `"auto"`: stacked, or tabs on narrow terminals. `"stack"`: leader keeps about 40% on the left, up to 4 workers stacked on the right, more go to a new tab. `"grid"`: equal columns of up to 3. `"tabs"`: a tab per worker | `"tabs"` |
+| `worktreeSetup` | `null` | Command run in each new worker worktree | `"npm ci"` |
+| `worktreeSetupTimeoutMs` | `600000` | Time limit for that command | `900000` |
+| `copyFiles` | `[]` | Globs of untracked files copied into each worktree | `[".env*"]` |
+| `notifyCommand` | `null` | argv array run without a shell when `foreman wait` returns attention or done; `{title}` and `{body}` are filled in; failures are ignored | `["curl", "-s", "-H", "Title: {title}", "-d", "{body}", "https://ntfy.sh/my-topic"]` |
+| `knowledgeUrl` | `knowledge/agents.json` on GitHub | Where newer agent knowledge is fetched from; `false` turns it off | `false` |
+| `autoSetup` | `true` | `false` stops foreman adding or restoring its herdr and Herdr app shortcuts | `false` |
+| `launcher` | `false` | Keep a terminal titled `foreman: new task` for starting tasks from the phone, opened by `foreman setup` or `foreman launcher --ensure`; also set by setup's one-time question, `foreman launcher on\|off` or the desktop prompt's Phone launcher switch | `true` |
+
+A `.foreman.json` at the root of a repository can set `worktreeSetup` and `copyFiles` for that repository. It runs commands, so check it in repositories you did not write.
 
 ## Advanced: install as a command, or set up by hand
 
