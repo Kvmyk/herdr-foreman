@@ -1,7 +1,7 @@
 {
   "name": "herdr-foreman",
   "version": "0.15.0",
-  "description": "Describe a task in plain words; a lead agent splits it across the coding agents you have installed and runs them in herdr panes.",
+  "description": "Split one task across Claude Code, Codex and other coding agents, each in its own git worktree and herdr pane; you approve the plan before code changes.",
   "keywords": [
     "herdr",
     "herdr-plugin",
@@ -11,7 +11,15 @@
     "codex",
     "opencode",
     "orchestration",
+    "agent-orchestration",
+    "multi-agent",
+    "parallel-agents",
+    "ai-coding",
+    "gemini-cli",
     "git-worktree",
+    "git-worktrees",
+    "human-in-the-loop",
+    "developer-tools",
     "cli"
   ],
   "homepage": "https://github.com/Kvmyk/herdr-foreman#readme",
