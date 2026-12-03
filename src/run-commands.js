@@ -1,24 +1,30 @@
 // Subcommands about runs as a whole: their history (runs, show), their
 // changes (diff), and picking them up again (resume, respawn). They live
 // here so cli.js only routes to them.
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { createBackend, callerPane } from './backend.js';
 import { loadConfig } from './config.js';
-import { EFFORT_LEVELS } from './inventory/kinds.js';
+import { inventory } from './inventory/index.js';
+import { accessForModel, EFFORT_LEVELS, PROBES } from './inventory/kinds.js';
 import { INSTRUCTIONS_PATH } from './start.js';
-import { resumeNotes, resumeFile, buildResumePrompt, respawnWorker, RESPAWN_SPEC } from './resume.js';
-import { listRuns, loadRun, needRun as findRun } from './runs.js';
+import { resumeNotes, workerHandoff, resumeFile, buildResumePrompt, respawnWorker, RESPAWN_SPEC } from './resume.js';
+import { listRuns, loadRun, needRun as findRun, runFile, saveRun, updateApproval, startDispatch, recordPrompt } from './runs.js';
 import { loadKnowledge } from './knowledge.js';
 import { summarizeRuns, describeRun, formatRuns, formatShow, updateRun, phaseOf, readTask } from './history.js';
 import { runUsage, usageForEntries } from './usage.js';
 import { runDiff, formatDiff } from './diff.js';
 import { createGit } from './git.js';
+import { diagnoseRun } from './diagnose.js';
 import { fail } from './errors.js';
 
 // Same shape as COMMANDS in cli.js: flags (true = takes a value), required
 // flags, valid positionals. --task is required wherever a task sentence
 // ("show me the login bug") must still start a leader.
 export const RUN_COMMANDS = {
+  checkpoint: { flags: { '--task': true, '--json': false }, required: ['--task'], positionals: (p) => p.length <= 1 },
+  dispatch: { flags: { '--task': true, '--json': false }, required: ['--task'], positionals: (p) => p.length === 3 },
+  diagnose: { flags: { '--task': true, '--argv': true, '--json': false }, required: ['--task', '--argv'], positionals: (p) => p.length === 0 },
   runs: { flags: { '--json': false }, positionals: (p) => p.length === 0 },
   show: { flags: { '--task': true, '--json': false }, required: ['--task'], positionals: (p) => p.length === 0 },
   diff: { flags: { '--task': true, '--stat': false, '--json': false }, required: ['--task'], positionals: (p) => p.length <= 1 },
@@ -30,7 +36,29 @@ export const RUN_COMMANDS = {
   },
 };
 
-const usageSummary = (u) => ({ total: u.total, tokens: u.tokens, costUsd: u.costUsd, costKnown: u.costKnown, unknown: u.unknown });
+const usageSummary = (u) => ({ total: u.total, tokens: u.tokens, costUsd: u.costUsd, costKnown: u.costKnown, unknown: u.unknown, coverage: u.coverage, meteredCostUsd: u.meteredCostUsd, warnings: u.warnings });
+
+async function workerProfiles(workers, effort, deps, config) {
+  const agents = await inventory({
+    run: deps.run, which: deps.which, env: deps.env, readJson: deps.readJson,
+    exists: deps.exists, home: deps.homedir, kinds: [...new Set(workers.map((w) => w.kind))],
+    versions: false, timeoutMs: Math.min(config.startTimeoutMs, 5000),
+  }).catch(() => []);
+  return new Map(workers.map((worker) => {
+    const { name, kind, model } = worker;
+    const agent = agents.find((a) => a.kind === kind && a.status === 'ready');
+    const chosen = model ?? agent?.defaultModel ?? null;
+    const access = agent?.models.find((m) => m.id === chosen)?.access
+      ?? (['claude', 'codex', 'agy'].includes(kind) ? (agent?.access ?? agent?.models[0]?.access) : null)
+      ?? (chosen?.includes('/') ? accessForModel(chosen) : 'unknown');
+    const probe = PROBES[kind];
+    const appliedEffort = probe?.effortArgs && !(probe.effortFromModel && model) ? effort : null;
+    const provider = kind === 'claude' && (deps.env?.ANTHROPIC_BASE_URL || deps.env?.CLAUDE_CODE_USE_BEDROCK || deps.env?.CLAUDE_CODE_USE_VERTEX)
+      ? 'unknown' : null;
+    const resolvedModel = kind === 'claude' && ['opus', 'sonnet', 'haiku'].includes(chosen) ? null : chosen;
+    return [name, { access, effort: appliedEffort, resolvedModel, provider }];
+  }));
+}
 
 export function runOps(deps) {
   const io = { paths: deps.paths, readFile: deps.readFile };
@@ -51,13 +79,59 @@ export function runOps(deps) {
     } catch {
       // No prices: tokens are still shown.
     }
-    return { home: deps.homedir, env: deps.env ?? {}, modelsDev };
+    return { home: deps.homedir, env: deps.env ?? {}, modelsDev, budgetUsd: loadConfig(io).budgetUsd };
   };
-  const noteRun = (task, change) => updateRun(task, change, { ...io, writeFile: deps.writeFile, mkdir: deps.mkdir, now: deps.now });
+  const writeFile = deps.writeRunFile ?? deps.writeFile;
+  const locked = (task, fn) => deps.withRunLock ? deps.withRunLock(runFile(io.paths, task), fn) : fn();
+  const persist = (task, change) => locked(task, () => {
+    const run = needRun(task);
+    const next = { ...run, ...change(run), updatedAt: new Date(deps.now()).toISOString() };
+    saveRun(next, { ...io, writeFile, mkdir: deps.mkdir });
+    return next;
+  });
+  const noteRun = (task, change) => {
+    try {
+      return locked(task, () => updateRun(task, change, { ...io, writeFile, mkdir: deps.mkdir, now: deps.now }));
+    } catch {
+      return null;
+    }
+  };
 
   return {
     // History notes from the commands that move a run along.
     noteRun,
+    async noteSpawn({ task, workers, effort, config }) {
+      if (!workers.length) return;
+      const profiles = await workerProfiles(workers, effort, deps, config);
+      noteRun(task, (r) => ({ workers: r.workers.map((w) => ({ ...w, ...profiles.get(w.name) })) }));
+    },
+    notePrompt({ task, name, text, submitted, afterSend }) {
+      if (afterSend) return afterSend(submitted);
+      return noteRun(task, (r) => recordPrompt(r, { worker: name, text, submitted, at: deps.now() }));
+    },
+    checkpoint({ task, file }) {
+      if (!file) return needRun(task).approvals ?? { proposals: [], dispatches: [] };
+      needRun(task);
+      let input;
+      try { input = JSON.parse(deps.readFile(file).replace(/^\uFEFF/, '')); } catch (err) {
+        throw fail('USAGE', 'cannot read checkpoint file: ' + err.message);
+      }
+      return persist(task, (run) => ({ approvals: updateApproval(run, input) })).approvals;
+    },
+    async dispatch({ task, name, ids, text, prompt }) {
+      needRun(task);
+      const id = randomUUID();
+      const worker = name;
+      const at = deps.now();
+      const proposals = ids.split(',').map((part) => part.trim());
+      const result = await prompt({
+        task, name, text,
+        beforeSend: () => persist(task, (r) => startDispatch(r, { id, worker, text, proposals, at })),
+        afterSend: (submitted) => persist(task, (r) => recordPrompt(r, { id, worker, text, at, submitted })),
+      });
+      return { ...result, submitted: result.submitted === undefined ? !result.hint : result.submitted, receipt: id };
+    },
+    diagnose: ({ task, command }) => diagnoseRun({ run: needRun(task), command, exec: deps.run, config: loadConfig(io) }),
     async runs() {
       const runs = listRuns({ ...io, readdir: deps.readdir });
       const ctx = await usageCtx();
@@ -74,8 +148,9 @@ export function runOps(deps) {
       const run = needRun(task);
       const d = describeRun(run, { ...io, exists: deps.exists, agents: await agentsFor([run]) });
       const usage = runUsage(run, await usageCtx());
+      const summary = run.usage && usage.coverage.withLogs === 0 ? run.usage : usageSummary(usage);
       d.workers.forEach((w) => { w.usage = usage.workers[w.name]; });
-      return { ...d, usage: usageSummary(usage) };
+      return { ...d, usage: summary };
     },
     diff: async ({ task, name, stat }) => runDiff({ run: needRun(task), git: createGit({ run: deps.run }), exists: deps.exists, name, stat }),
     // The note and prompt for a new leader of an interrupted run.
@@ -112,9 +187,25 @@ export function runOps(deps) {
         gitDir: await createGit({ run: deps.run }).commonDir(run.repo).catch(() => null),
         config: loadConfig(io), exists: deps.exists, now: deps.now, sleep: deps.sleep,
       });
-      noteRun(task, (r) => ({ workers: r.workers.map((w) => (w.name === res.worker.name ? res.worker : w)) }));
+      const profiles = await workerProfiles([res.worker], effort, deps, loadConfig(io));
+      const worker = { ...res.worker, ...profiles.get(name) };
+      noteRun(task, (r) => ({ workers: r.workers.map((w) => (w.name === name ? worker : w)) }));
       const w = res.worker;
-      return { name: w.name, kind: w.kind, model: w.model, auto: w.auto, paneId: w.paneId, worktree: w.worktree, reportDir: w.reportDir, status: res.status, error: res.error, warnings: res.warnings };
+      const handoff = workerHandoff(run, w.name);
+      let handoffSubmitted = handoff ? false : null;
+      if (handoff && res.status !== 'ready') res.warnings.push('saved handoff was not sent because the worker is not ready');
+      if (handoff && res.status === 'ready') {
+        try {
+          const sent = await createBackend(backend, deps).agentPrompt(w.name, handoff, { kind: w.kind });
+          handoffSubmitted = sent?.submitted !== false && sent?.submitted !== null;
+          if (handoffSubmitted) noteRun(task, (r) => ({ briefedAt: { ...r.briefedAt, [name]: deps.now() } }));
+          if (!handoffSubmitted) res.warnings.push('handoff delivery unconfirmed; inspect the pane before resending');
+        } catch (err) {
+          res.warnings.push(`handoff delivery failed: ${err.message}`);
+          handoffSubmitted = false;
+        }
+      }
+      return { name: w.name, kind: w.kind, model: w.model, auto: w.auto, paneId: w.paneId, worktree: w.worktree, reportDir: w.reportDir, status: res.status, error: res.error, warnings: res.warnings, handoffSubmitted };
     },
     // Journal entries with tokens and cost of the worker they describe.
     async withUsage(entries) {
@@ -131,6 +222,24 @@ export function runOps(deps) {
 export async function runCommand(r, { ops, print, stdout, ui }) {
   const task = r.flags['--task'];
   switch (r.name) {
+    case 'checkpoint':
+      print(await ops.checkpoint({ task, file: r.positionals[0] }));
+      return 0;
+    case 'dispatch': {
+      const [name, ids, text] = r.positionals;
+      const result = await ops.dispatch({ task, name, ids, text, prompt: ops.prompt });
+      print(result);
+      return result.submitted === true ? 0 : 1;
+    }
+    case 'diagnose': {
+      let command;
+      try { command = JSON.parse(r.flags['--argv']); } catch {
+        throw fail('USAGE', '--argv needs a JSON array with a program and optional arguments');
+      }
+      const result = await ops.diagnose({ task, command });
+      print(result, (v) => stdout.write(v.firstFailure ? `First failing step: ${v.firstFailure.step} (${v.firstFailure.status})\n` : 'All diagnostic steps passed\n'));
+      return result.firstFailure ? 1 : 0;
+    }
     case 'runs':
       print(await ops.runs(), (v) => stdout.write(formatRuns(v, ui)));
       return 0;
@@ -154,7 +263,8 @@ export async function runCommand(r, { ops, print, stdout, ui }) {
       print(res, (v) => {
         stdout.write(`${v.name.padEnd(12)}${v.kind.padEnd(10)}${String(v.paneId ?? '-').padEnd(10)}${v.status}${v.error ? ` (${v.error})` : ''}\n`);
         for (const warning of v.warnings) stdout.write(`warning: ${warning}\n`);
-        stdout.write(`${v.name} starts with no memory of its brief; send it again with foreman prompt\n`);
+        if (v.handoffSubmitted) stdout.write(`${v.name} received its saved brief and handoff\n`);
+        else if (v.handoffSubmitted == null) stdout.write(`${v.name} has no saved brief; send it again with foreman prompt\n`);
       });
       return res.status === 'ready' ? 0 : 1;
     }

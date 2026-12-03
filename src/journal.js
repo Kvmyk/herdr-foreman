@@ -16,6 +16,9 @@ function validate(e, categories) {
   if (!categories.includes(e.category)) throw invalid('category', e);
   if (typeof e.kind !== 'string' || !e.kind) throw invalid('kind', e);
   if (!(e.model === null || typeof e.model === 'string')) throw invalid('model', e);
+  for (const field of ['effort', 'resolvedModel', 'taskSize']) {
+    if (e[field] != null && (typeof e[field] !== 'string' || !e[field].trim())) throw invalid(field, e);
+  }
   for (const f of INT_FIELDS) if (!Number.isInteger(e[f]) || e[f] < 0) throw invalid(f, e);
   for (const f of BOOL_OR_NULL) if (!(e[f] === null || typeof e[f] === 'boolean')) throw invalid(f, e);
   if (typeof e.stuck !== 'boolean') throw invalid('stuck', e);
@@ -59,24 +62,28 @@ function mean(key, values, digits) {
 export function computeStats(entries, { minSamples = 5 } = {}) {
   const groups = new Map();
   for (const e of entries) {
-    const key = JSON.stringify([e.category, e.kind, e.model]);
+    const key = JSON.stringify([e.category, e.kind, e.resolvedModel ?? e.model, e.effort ?? null, e.taskSize ?? null]);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(e);
   }
 
   const stats = {};
   for (const [key, list] of groups) {
-    const [category, kind, model] = JSON.parse(key);
+    const [category, kind, model, effort, taskSize] = JSON.parse(key);
     const withProposals = list.filter((e) => e.proposed > 0);
     const reviewed = list.filter((e) => e.reviewPassed !== null && e.reviewPassed !== undefined);
     const row = {
       kind,
       model,
+      effort,
+      taskSize,
       n: list.length,
       approvalRate: ratio(withProposals.reduce((s, e) => s + e.approved, 0), withProposals.reduce((s, e) => s + e.proposed, 0)),
       firstPassRate: ratio(reviewed.filter((e) => e.reviewPassed === true && e.fixRounds === 0).length, reviewed.length),
       stuckRate: list.filter((e) => e.stuck).length / list.length,
       trusted: list.length >= minSamples,
+      uncertainty: list.length < minSamples ? 'high' : 'lower',
+      samples: { runs: list.length, withProposals: withProposals.length, reviewed: reviewed.length },
       // Only when foreman could read the agent's logs (see usage.js).
       ...mean('avgTokens', list.map((e) => e.tokens), 0),
       ...mean('avgCostUsd', list.map((e) => e.costUsd), 4),

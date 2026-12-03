@@ -129,9 +129,11 @@ async function probeCodex({ run, readJson, home, timeoutMs, signal, now = Date.n
   const res = await run('codex', ['login', 'status'], { timeoutMs, signal });
   if (res.code !== 0) return unavailable(`not signed in; run "codex login" (${firstLine(res)})`);
   if (readJson && codexLoginExpired({ readJson, home, now })) return unavailable('sign-in expired; run "codex login"');
-  const models = codexCachedModels(home).map((id) => ({ id, access: 'subscription' }));
+  const auth = readJson?.(path.join(home, '.codex', 'auth.json'));
+  const access = auth?.auth_mode === 'apikey' || /api key/i.test(res.stdout + res.stderr) ? 'api' : 'subscription';
+  const models = codexCachedModels(home).map((id) => ({ id, access }));
   const defaultModel = codexConfiguredModel(home);
-  const out = ready(models, defaultModel);
+  const out = { ...ready(models, defaultModel), access };
   if (defaultModel && models.length && !models.some((m) => m.id === defaultModel)) {
     out.reason = `configured model "${defaultModel}" in ~/.codex/config.toml is not offered by codex now; pass a model explicitly`;
   }

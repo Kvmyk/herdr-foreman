@@ -189,8 +189,11 @@ export function formatShow(d, ui = createUi()) {
   if (d.merged.length) out.push(`merged   ${d.merged.join(', ')} (${when(d.mergedAt)})`);
   if (d.landedAt) out.push(`landed   ${when(d.landedAt)}`);
   if (d.usage) {
+    const coverage = d.usage.coverage;
+    if (coverage) out.push(`telemetry: ${coverage.withLogs}/${coverage.workers} workers with logs, ${coverage.priced} priced, ${coverage.subscription} on subscription`);
+    for (const warning of d.usage.warnings ?? []) out.push(`warning: ${warning}`);
     const missing = d.usage.unknown?.length ? `; no log for ${d.usage.unknown.join(', ')}` : '';
-    out.push(`usage    ${formatUsage(d.usage)}${missing} (workers only, API prices)`);
+    out.push(`usage    ${formatUsage(d.usage)}${missing} (workers only, API estimates)`);
   }
   out.push('workers');
   for (const w of d.workers) {
@@ -217,8 +220,11 @@ function formatShowNarrow(d, ui) {
   if (d.merged.length) out.push(...kv('merged', `${d.merged.join(', ')} (${when(d.mergedAt)})`, ui));
   if (d.landedAt) out.push(...kv('landed', when(d.landedAt), ui));
   if (d.usage) {
+    const coverage = d.usage.coverage;
+    if (coverage) out.push(`telemetry: ${coverage.withLogs}/${coverage.workers} workers with logs, ${coverage.priced} priced, ${coverage.subscription} on subscription`);
+    for (const warning of d.usage.warnings ?? []) out.push(`warning: ${warning}`);
     const missing = d.usage.unknown?.length ? `; no log for ${d.usage.unknown.join(', ')}` : '';
-    out.push(...kv('usage', `${formatUsage(d.usage)}${missing} (workers only, API prices)`, ui));
+    out.push(...kv('usage', `${formatUsage(d.usage)}${missing} (workers only, API estimates)`, ui));
   }
   for (const w of d.workers) {
     out.push('', `worker: ${w.name}`);

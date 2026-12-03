@@ -131,6 +131,9 @@ For you:
                                        what each worker is doing, refreshed until all have finished
   diff --task <slug> [--stat] [<worker>]
                                        what the run (or one worker) changed against its base
+  checkpoint --task <slug> [file.json]  save or read proposals and decisions
+  dispatch --task <slug> <name> <ids> <text>  send approved work and track delivery
+  diagnose --task <slug> --argv <json-array>  check base, workers and merge prefixes
   resume --task <slug>                 start a new leader that continues an interrupted run
   cleanup [--all]                      list runs left behind (open workers, worktrees); --all cleans them
   --version                            the installed version
@@ -383,10 +386,12 @@ function defaultOps(deps) {
       const name = here();
       const cfg = config();
       const prepare = (workers) => prepareWorktrees({ repo, workers, settings: setupSettings({ config: cfg, repo, readFile: deps.readFile }) });
-      return spawnWorkers({
+      const result = await spawnWorkers({
         herdr: backend(name), git: g, paths: deps.paths, config: cfg, prepare, repo, task, specs, newTab, effort, full, auto, includeUncommitted, branch, baseBranch, run: deps.run, sleep: deps.sleep, now: deps.now, foremanCmd: deps.foremanCmd,
         pane: callerPane(name, deps.env), writeFile: deps.writeFile, readFile: deps.readFile, appendFile: deps.appendFile, mkdir: deps.mkdir,
       });
+      await runOps(deps).noteSpawn({ task, workers: result.workers, effort, config: cfg });
+      return result;
     },
     status: async ({ task }) => {
       const run = needRun(task);
@@ -429,11 +434,11 @@ function defaultOps(deps) {
     // run's backend, else where foreman runs now.
     // The worker's kind (from the run) picks how the prompt is made sure to be
     // submitted; submitted is false when it still sits in the agent's input.
-    async prompt({ task, backend: flag, name, text }) {
+    async prompt({ task, backend: flag, name, text, beforeSend, afterSend }) {
       const kind = loadRun(task, { paths: deps.paths, readFile: deps.readFile })?.workers?.find((w) => w.name === name)?.kind ?? null;
+      beforeSend?.();
       const res = await agentBackend(task, flag).agentPrompt(name, text, { kind });
-      // Remember when this worker was briefed: wait ignores reports older than that.
-      note(task, (r) => ({ briefedAt: { ...r.briefedAt, [name]: deps.now() } }));
+      runOps(deps).notePrompt({ task, name, text, submitted: res?.submitted === null ? null : res?.submitted !== false, afterSend });
       // null: the screen could not tell whether it went in.
       if (res?.submitted === false || res?.submitted === null) {
         const cmd = deps.foremanCmd ?? 'foreman';

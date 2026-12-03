@@ -186,7 +186,8 @@ const normalizeKey = (id) => id.toLowerCase().split('/').pop().replace(/[\s_.]+/
 
 export function indexModelsDev(api) {
   const index = {};
-  for (const provider of Object.values(api ?? {})) {
+  const qualified = Object.create(null);
+  for (const [providerId, provider] of Object.entries(api ?? {})) {
     for (const [id, m] of Object.entries(provider?.models ?? {})) {
       const key = normalizeKey(id);
       const entry = {
@@ -202,14 +203,24 @@ export function indexModelsDev(api) {
         knowledge: m.knowledge ?? null,
         lastUpdated: m.last_updated ?? '',
       };
+      qualified[providerId.toLowerCase() + '/' + id.toLowerCase()] = entry;
       if (!index[key] || entry.lastUpdated > index[key].lastUpdated) index[key] = entry;
     }
   }
+  index.qualified = qualified;
   return index;
 }
 
+export function lookupPrice(index, id, provider = null) {
+  if (!index || !id) return null;
+  const key = id.toLowerCase();
+  if (key.includes('/')) return index.qualified?.[key] ?? null;
+  if (index.qualified) return provider ? index.qualified[provider.toLowerCase() + '/' + key] ?? null : null;
+  return provider ? null : lookupModel(index, id);
+}
+
 export function lookupModel(index, id) {
-  return index[normalizeKey(id)] ?? null;
+  return index.qualified?.[id.toLowerCase()] ?? index[normalizeKey(id)] ?? null;
 }
 
 export function familyFor(knowledge, modelId) {
@@ -278,7 +289,7 @@ export async function loadKnowledge({ paths, fetchImpl = fetch, readFile, writeF
     load: async () => indexModelsDev(await fetchJson(fetchImpl, MODELS_DEV_URL)),
   });
 
-  return { knowledge, source, modelsDev: dev.value ?? {}, warnings };
+  return { knowledge, source, modelsDev: dev.value?.qualified ? dev.value : { ...dev.value, qualified: {} }, warnings };
 }
 
 // What foreman knows now, for foreman knowledge show, refresh and stale.

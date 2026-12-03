@@ -1,6 +1,7 @@
 // Real implementations of everything main() needs; tests pass their own.
+import { randomUUID } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, renameSync, rmdirSync, readdirSync, readFileSync, statSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -47,6 +48,56 @@ export function realDeps() {
     readFile: (file) => readFileSync(file, 'utf8'),
     readJson,
     writeFile,
+    writeRunFile(file, data) {
+      const temp = file + '.' + randomUUID() + '.tmp';
+      try {
+        writeFileSync(temp, data);
+        renameSync(temp, file);
+      } finally {
+        rmSync(temp, { force: true });
+      }
+    },
+    withRunLock(file, fn) {
+      const lock = file + '.lock';
+      const owner = path.join(lock, String(process.pid));
+      const until = Date.now() + 2000;
+      const pause = new Int32Array(new SharedArrayBuffer(4));
+      while (true) {
+        try {
+          mkdirSync(lock);
+          writeFileSync(owner, '');
+          break;
+        } catch (err) {
+          if (err.code !== 'EEXIST') throw err;
+          // If the process died mid-write, the previous complete record is still readable.
+          try {
+            const owners = readdirSync(lock);
+            if (owners.length === 1 && /^\d+$/.test(owners[0])) {
+              try {
+                process.kill(Number(owners[0]), 0);
+              } catch (probe) {
+                if (probe.code === 'ESRCH') {
+                  rmSync(path.join(lock, owners[0]), { force: true });
+                  rmdirSync(lock);
+                }
+              }
+            } else if (!owners.length && Date.now() - statSync(lock).mtimeMs > 30000) {
+              rmdirSync(lock);
+            }
+          } catch (probe) {
+            if (!['ENOENT', 'ENOTEMPTY'].includes(probe.code)) throw probe;
+          }
+          if (Date.now() >= until) throw new Error('run state is locked: ' + lock);
+          Atomics.wait(pause, 0, 0, 20);
+        }
+      }
+      try {
+        return fn();
+      } finally {
+        rmSync(owner, { force: true });
+        rmdirSync(lock);
+      }
+    },
     appendFile,
     mkdir: (dir, opts) => mkdirSync(dir, opts),
     exists: existsSync,
