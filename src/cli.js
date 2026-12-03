@@ -21,6 +21,7 @@ import { commandUsage, nearSubcommand, usageOf, START_USAGE } from './cli-usage.
 import { VERSION } from './version.js';
 import { describeConfig, formatConfig } from './configcmd.js';
 import { runWatch } from './watch.js';
+import { statusSeq } from './status.js';
 import { EXAMPLE } from './task.js';
 import { RUN_COMMANDS, runOps, runCommand } from './run-commands.js';
 import { setupSettings, prepareWorktrees, formatSetup as formatWorktreeSetup } from './worktree-setup.js';
@@ -553,14 +554,25 @@ export async function main(argv, deps) {
           return 0;
         }
       }
+      // The desktop prompt's tab (--report-status, in a Herdr app terminal)
+      // shows how the start ended on every Herdr client: working, then done,
+      // or error with the reason.
+      const { reportStatus, ...prefs } = r.prefs ?? {};
+      const status = reportStatus && stdout.isTTY && deps.env?.HC_TERMINAL_ID
+        ? (state, msg) => stdout.write(statusSeq({ state, msg: String(msg).split(/\r?\n/)[0].slice(0, 200) }))
+        : () => {};
+      status('working', 'Starting the leader');
       const setup = await ops.ensureSetup?.();
       if (setup?.changes.length) stdout.write(`${formatSetup(setup, createUi({ env: deps.env, stream: stdout }))}
 `);
-      const res = await ops.start({ task, ...(r.backend ? { backend: r.backend } : {}), ...(r.prefs ? { prefs: r.prefs } : {}) });
+      const res = await ops.start({ task, ...(r.backend ? { backend: r.backend } : {}), ...(r.prefs ? { prefs } : {}) })
+        .catch((err) => { status('error', err.message); throw err; });
       if (!res.ok) {
         stderr.write(`${res.message}\n`);
+        status('error', res.message);
         return 1;
       }
+      status('done', `The leader is working on ${res.slug ?? 'the task'}`);
       // After a restart the launcher comes back with the first task started from anywhere.
       const opened = await ops.ensureLauncher?.();
       if (opened?.status === 'started') stdout.write(`${launcherText(opened, deps)}\n`);

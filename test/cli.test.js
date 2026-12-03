@@ -811,3 +811,29 @@ test('an unknown --task names the closest run and foreman runs', async () => {
   assert.doesNotMatch(far.err(), /Did you mean/);
   assert.match(far.err(), /"foreman runs" lists your runs/);
 });
+
+test('--report-status: in a Herdr app terminal the start reports working, then done or error (OSC 7501)', async () => {
+  const { statusSeq } = await import('../src/status.js');
+  assert.deepEqual(route(['--backend', 'app', '--no-auto-answer', '--report-status', '--', 'fix', 'it']),
+    { kind: 'start', task: 'fix it', backend: 'app', prefs: { autoAnswer: false, reportStatus: true } });
+  const go = async (ops, { env = { HC_TERMINAL_ID: 't1' }, argv = ['--report-status', '--', 'fix', 'it'] } = {}) => {
+    const seen = [];
+    const h = harness({ start: async (o) => { seen.push(o); return { ok: true, slug: 'fix-it' }; }, ...ops }, { deps: { env } });
+    h.deps.stdout.isTTY = true;
+    const code = await main(argv, h.deps);
+    return { code, h, seen };
+  };
+  const ok = await go();
+  assert.equal(ok.code, 0);
+  assert.ok(ok.h.out().startsWith(statusSeq({ state: 'working', msg: 'Starting the leader' })));
+  assert.ok(ok.h.out().includes(statusSeq({ state: 'done', msg: 'The leader is working on fix-it' })));
+  assert.deepEqual(ok.seen[0].prefs, {}, 'reportStatus is not passed on to the leader');
+  const bad = await go({ start: async () => ({ ok: false, message: 'claude is not installed on this computer.\nmore' }) });
+  assert.equal(bad.code, 1);
+  assert.ok(bad.h.out().includes(statusSeq({ state: 'error', msg: 'claude is not installed on this computer.' })));
+  const threw = await go({ start: async () => { throw new Error('herdr-core is not running'); } });
+  assert.equal(threw.code, 1);
+  assert.ok(threw.h.out().includes(statusSeq({ state: 'error', msg: 'herdr-core is not running' })));
+  assert.ok(!(await go({}, { env: {} })).h.out().includes('7501'));
+  assert.ok(!(await go({}, { argv: ['--', 'fix', 'it'] })).h.out().includes('7501'));
+});
