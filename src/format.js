@@ -118,7 +118,7 @@ export function formatStats(stats, ui) {
   const out = [];
   for (const cat of cats) {
     out.push(ui.bold(cat));
-    const rows = stats[cat].map((r) => [r.kind, [r.model, r.effort, r.taskSize].filter(Boolean).join(' / ') || '-', String(r.n), pct(r.approvalRate), pct(r.firstPassRate), pct(r.stuckRate), r.trusted ? 'lower' : ui.dim('high (few samples)')]);
+    const rows = stats[cat].map((r) => [r.kind, [r.model, r.effort, r.taskSize].filter(Boolean).join(' / ') || '-', String(r.n), pct(r.approvalRate), pct(r.firstPassRate), pct(r.stuckRate), r.trusted ? 'lower' : ui.dim('few samples (high)')]);
     out.push(table({ headers: ['AGENT', 'MODEL', 'RUNS', 'APPROVED', 'FIRST PASS', 'STUCK', 'UNCERTAINTY'], rows, ui }));
   }
   return out.join('\n');
