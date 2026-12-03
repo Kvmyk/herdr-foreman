@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/github/license/Kvmyk/herdr-foreman)](LICENSE)
 [![CI](https://github.com/Kvmyk/herdr-foreman/actions/workflows/ci.yml/badge.svg)](https://github.com/Kvmyk/herdr-foreman/actions/workflows/ci.yml)
 
-**One task, several coding agents, one numbered list to approve: foreman splits the work between the agents you already have, each in its own git worktree.**
+**One task, several coding agents: foreman splits the work between the agents you already have, each in its own git worktree, and nothing lands on your branch without your OK.**
 
 [Quickstart](#quickstart) · [Safety](#safety) · [Why foreman](#why-foreman) · [Examples](docs/examples.md) · [FAQ](docs/faq.md)
 
@@ -32,7 +32,7 @@ herdr plugin install Kvmyk/herdr-foreman
 Review this project for bugs and risky code. Only report proposals.
 ```
 
-The lead agent opens in a new tab, shows who will do what, and later one numbered list. A shortened, made-up example:
+The lead agent opens in a new tab and shows who will do what. For an open-ended or audit task like this one, workers propose first and you get one numbered list. A shortened, made-up example:
 
 ```
 Plan
@@ -47,7 +47,7 @@ Proposals
 Which items should be done? For example "1 and 3 yes, 2 no".
 ```
 
-Answer `none` to stop there. More tasks to copy: [Examples](docs/examples.md).
+Answer `none` to stop there. A concrete task that fits one or two parts (for example "add a rate limit to /login") skips the list: workers implement it straight away and you approve once, before anything lands. More tasks to copy: [Examples](docs/examples.md).
 
 - **Desktop app:** press `Ctrl+Shift+Y`, type the task and press `Ctrl+Enter` (see [Herdr app](#herdr-app-desktop)).
 - **From your phone:** see [From your phone](#from-your-phone).
@@ -63,8 +63,8 @@ Answer `none` to stop there. More tasks to copy: [Examples](docs/examples.md).
 1. The task starts a lead agent. From a plain terminal, `foreman "<task>"` starts the herdr server if needed, opens a workspace and attaches; inside herdr it opens a new tab.
 2. The leader (default: `claude`) runs `foreman brief --json`: installed agents, whether they are signed in, their models, what is known about each harness and model family, and your own past results per task category.
 3. It shows the plan, then opens workers with `foreman spawn`, each in its own git worktree and pane. Workers are stacked one under another to the right of the leader (up to 4; more go to a tab of their own); `"layout": "grid"` in `config.json` puts them side by side instead.
-4. Workers investigate without changing anything and write proposals. The leader merges them into one numbered list; you answer, for example, "1 and 3 yes, 2 no".
-5. Approved items are implemented and committed in the workers' worktrees. `foreman merge` collects them on the run branch `<type>/<name>` (for example `feat/auto-accept-workers`; workers use `wip/<name>/<worker>`) in a separate worktree; the leader builds, tests and reviews.
+4. For open-ended or audit tasks, workers first investigate without changing anything and write proposals. The leader merges them into one numbered list; you answer, for example, "1 and 3 yes, 2 no". A concrete task that fits one or two parts skips this step.
+5. The approved items, or the concrete task, are implemented and committed in the workers' worktrees. `foreman merge` collects them on the run branch `<type>/<name>` (for example `feat/auto-accept-workers`; workers use `wip/<name>/<worker>`) in a separate worktree; the leader builds, tests and reviews.
 6. You choose: merge into your current branch (`foreman land`), leave the branch for later, or send comments back.
 7. `foreman cleanup` closes worker panes and removes worktrees; `foreman journal add` records how each agent did. The leader then asks whether to close its own tab.
 
@@ -77,10 +77,10 @@ Workers write their reports to `.foreman/` inside their own worktree; foreman ad
 | Who splits the task | you | the main agent | a lead agent, and it shows you the plan |
 | Which agents | whatever you start | usually that vendor's setup | a mix of the agents you have installed, chosen per part |
 | Keeping files apart | you create the worktrees | depends on the tool | a git worktree and branch per worker |
-| Before code changes | up to you | depends on the tool and its settings | workers propose first, you approve a numbered list ([how this is enforced](#safety)) |
+| Your say in the changes | up to you | depends on the tool and its settings | nothing lands on your branch without your OK; larger tasks are proposed first as a numbered list ([how this is enforced](#safety)) |
 | Watching and steering | every pane yourself | depends on the tool | every worker has its own pane; questions come to the leader's terminal, also on your phone |
 
-**When foreman is the wrong tool:** a small or well understood change (ask one agent directly: it is faster and cheaper, since a run pays for a leader plus every worker, see [cost](docs/faq.md#roughly-what-does-a-run-cost)); work that cannot be split into parts; a folder that is not a git repository; or a task where you need a hard security boundary around the agents (a worktree is not a sandbox).
+**When foreman is the wrong tool:** a trivial change (the direct path for small tasks is shorter, but asking one agent is still faster and cheaper, since a run pays for a leader plus every worker, see [cost](docs/faq.md#roughly-what-does-a-run-cost)); work that cannot be split into parts; a folder that is not a git repository; or a task where you need a hard security boundary around the agents (a worktree is not a sandbox).
 
 ## Safety
 
@@ -88,8 +88,8 @@ A worktree keeps workers out of your working folder, but it is **not a sandbox**
 
 **Instructions the lead agent and workers are told to follow** (a model can get them wrong):
 
-- workers only read and write proposals until you approve items;
-- the leader asks before `foreman land`;
+- the leader asks before `foreman land`: nothing lands on your branch without your OK;
+- on open-ended or audit tasks, workers only read and write proposals until you approve items (a concrete task of one or two parts is implemented in the worktrees straight away);
 - nobody pushes, opens a pull request or touches anything outside the worktree, and the leader refuses such permission requests.
 
 **What software enforces:**

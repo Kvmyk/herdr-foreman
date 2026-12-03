@@ -16,6 +16,7 @@ Tests use Node's built-in test runner. To try your copy as a herdr plugin, run `
 
 ## Where things are
 
+- Commands: `foreman --help` lists what users type; `foreman help leader` lists the subcommands the lead agent uses, such as `checkpoint`, `dispatch` and `diagnose`
 - `src/`: the command; `plugin/`: herdr plugin entry points; `app/foreman/`: the desktop prompt
 - `leader/INSTRUCTIONS.md`: what the lead agent is told
 - Adding an agent kind: a probe and its flags in `src/inventory/kinds.js`, tests, and the tables in `README.md` (Safety) and `docs/reference.md` (Supported agents)
