@@ -52,6 +52,45 @@ const call = (f, over = {}) => spawnWorkers({
   herdr: f.herdr, git: f.git, paths, config: DEFAULT_CONFIG, repo, task: 'fix-login', pane: 'w1:p1', branch: 'feat/fix-login', ...f.io, ...over,
 });
 
+test('preflight failure rolls back allocated worktrees before opening panes', async () => {
+  const f = fakes();
+  await assert.rejects(call(f, {
+    specs: ['a=claude'],
+    prepare: async () => { throw new Error('setup failed'); },
+  }), /setup failed/);
+  assert.ok(f.log.some(([kind]) => kind === 'rmworktree'));
+  assert.ok(!f.log.some(([kind]) => kind === 'split'));
+});
+
+test('allocation failure reports the path of a worktree that rollback could not remove', async () => {
+  const f = fakes();
+  f.herdr.paneSplit = async () => { throw new Error('allocation failed'); };
+  f.git.removeWorktree = async () => { throw new Error('locked'); };
+  await assert.rejects(call(f, { specs: ['a=claude'] }), (err) => {
+    const [, { wt }] = f.log.find(([kind]) => kind === 'worktree');
+    assert.match(err.message, /allocation failed/);
+    assert.ok(err.message.includes(`worktree ${wt}: locked`));
+    assert.ok(f.log.some(([kind]) => kind === 'rmbranch'));
+    return true;
+  });
+});
+
+test('records worker resources before launch and persists individual launch rejections', async () => {
+  const f = fakes();
+  const readRun = () => JSON.parse(f.files[path.join(paths.runs, 'fix-login.json')]);
+  f.herdr.agentStart = async ({ name }) => {
+    assert.deepEqual(readRun().workers.map((worker) => worker.status), ['starting', 'starting']);
+    if (name === 'a') throw new Error('transport failed');
+    return { ok: true, pane: 'w1:p9' };
+  };
+  await call(f, { specs: ['a=claude', 'b=claude'] });
+  const [a, b] = readRun().workers;
+  assert.equal(a.status, 'not_ready');
+  assert.match(a.error, /transport failed/);
+  assert.equal(b.status, 'ready');
+  assert.equal(b.paneId, 'w1:p9');
+});
+
 test('parseSpec keeps colon in model', () => {
   assert.deepEqual(parseSpec('w1=opencode:ollama/qwen2.5-coder:7b'), { name: 'w1', kind: 'opencode', model: 'ollama/qwen2.5-coder:7b' });
   assert.deepEqual(parseSpec('claude1=claude'), { name: 'claude1', kind: 'claude', model: null });

@@ -27,3 +27,28 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm test
+      - name: Smoke test the installed npm package
+        shell: pwsh
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP 'foreman-package-test'
+          $prefix = Join-Path $stage 'install'
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          $packed = npm pack --ignore-scripts --json --pack-destination $stage | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $archive = Join-Path $stage $packed[0].filename
+          npm install --prefix $prefix --ignore-scripts --no-audit --no-fund $archive
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $modules = Join-Path $prefix 'node_modules'
+          $package = Join-Path $modules 'herdr-foreman'
+          foreach ($file in @('leader/INSTRUCTIONS.md', 'plugin/setup.js', 'herdr-plugin.toml', 'app/foreman/mod.json', 'knowledge/agents.json')) {
+            if (!(Test-Path -LiteralPath (Join-Path $package $file) -PathType Leaf)) {
+              throw "Missing installed file $file"
+            }
+          }
+          $bin = if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) { 'foreman.cmd' } else { 'foreman' }
+          $expected = (Get-Content -Raw (Join-Path $package 'package.json') | ConvertFrom-Json).version
+          Set-Location $stage
+          $actual = [string](& (Join-Path (Join-Path $modules '.bin') $bin) --version)
+          if ($LASTEXITCODE -ne 0 -or $actual.Trim() -ne $expected) {
+            throw "Installed foreman --version returned '$actual', expected '$expected'"
+          }
