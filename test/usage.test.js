@@ -106,6 +106,15 @@ test('workerUsage and runUsage: per worker, summed, unknown agents listed', () =
     assert.deepEqual(all.unknown, ['w2']);
     assert.equal(formatUsage(all), '3.0k tokens (out 2.0k), ~$0.06');
     assert.equal(formatUsage(null), 'usage unknown');
+    const withAccess = (access) => ({ ...run, workers: [{ ...run.workers[0], access }, run.workers[1]] });
+    const api = runUsage(withAccess('api'), { ...ctx, budgetUsd: 0.05 });
+    assert.equal(api.warnings.length, 1);
+    assert.deepEqual(api.coverage, { workers: 2, withLogs: 1, priced: 1, subscription: 1 });
+    const subscription = runUsage(withAccess('subscription'), { ...ctx, budgetUsd: 0 });
+    assert.equal(subscription.costUsd, null);
+    assert.deepEqual(subscription.warnings, []);
+    assert.deepEqual(subscription.coverage, { workers: 2, withLogs: 1, priced: 0, subscription: 2 });
+
     assert.equal(formatUsage(runUsage(run, { ...ctx, modelsDev: {} })), '3.0k tokens (out 2.0k), cost unknown');
   } finally {
     rmSync(h, { recursive: true, force: true });
