@@ -1,7 +1,7 @@
 // What a person reads for each command (JSON stays the machine format).
 import { table, isNarrow, wrap, kv } from './ui.js';
 
-const dur = (s) => {
+export const dur = (s) => {
   if (s === null || s === undefined) return '-';
   if (s < 60) return `${s}s`;
   if (s < 3600) return `${Math.floor(s / 60)}m${String(s % 60).padStart(2, '0')}s`;
