@@ -224,3 +224,18 @@ test('show: in a pasted message only the first line had the prompt in front of i
   assert.ok(t.out().includes('\x1b[1A\r\x1b[J> one\r\n'));
   assert.ok(t.out().includes('\x1b[1A\r\x1b[Jtwo\r\n'));
 });
+
+test('Tab completes through complete(); a tab inside a paste stays text', async () => {
+  const seen = [];
+  const t = terminal({ complete: (line) => { seen.push(line); return [['/review'], '/re']; } });
+  await t.type('use /re');
+  await t.type('\t', { after: 200 });
+  await t.type('\r', { after: 200 });
+  await t.type('\r', { after: 200 });
+  assert.equal(await t.task, 'use /review');
+  assert.deepEqual(seen, ['use /re']);
+  const p = terminal({ complete: () => { throw new Error('not during a paste'); } });
+  await p.type(paste('a\tb'));
+  await p.type('\r', { after: 200 });
+  assert.equal(await p.task, 'a\tb');
+});
