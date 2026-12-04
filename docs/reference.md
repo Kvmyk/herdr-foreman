@@ -36,7 +36,7 @@ Other kinds herdr can start (`cursor`, `devin`, `cline`, `omp`, `mastracode`, `c
 | Command | What it does |
 |---|---|
 | `foreman agents [--json] [--quick]` | Installed agent kinds: signed in?, models, default model. `--quick` leaves out each agent's version. The list is kept in `~/.herdr-foreman/agents.json`, so the desktop prompt shows the agents at once |
-| `foreman brief [--json]` | Inventory, knowledge, models.dev facts and your stats in one JSON |
+| `foreman brief [--json] [--refresh]` | Inventory, knowledge, models.dev facts and your stats in one JSON; agents checked in the last minute are reused, `--refresh` checks them again |
 | `foreman spawn --task <slug> [--new-tab] [--effort <level>] [--full] [--auto] [--branch <type>/<name>] [--base <branch>] [--include-uncommitted] <name>=<kind>[:<model>]...` | Open workers in worktrees and panes. `--branch` (required on a task's first spawn) names the run, e.g. `feat/auto-accept-workers`; `--base` starts the run from that local branch instead of HEAD (recorded in the run; `land` merges into it; uncommitted changes belong to the checked-out branch, so `--include-uncommitted` only works when the base is the checked-out branch); `--auto` starts workers in their auto-approve mode (the choice is kept for the task, so later spawns and `respawn` use it too); `--include-uncommitted` starts workers from a copy that also holds your uncommitted changes. `--effort low\|medium\|high\|xhigh\|max` (claude, agy); `--full` keeps MCP servers and all tools for claude workers |
 | `foreman wait --task <slug> [--phase investigate\|implement] [--only a,b] [--timeout ms]` | Block until every worker finished (its report written) or one needs attention; returns within 9 minutes |
 | `foreman status --task <slug> [--json]` | Changes, commits and reports per worker |
@@ -57,6 +57,9 @@ Other kinds herdr can start (`cursor`, `devin`, `cline`, `omp`, `mastracode`, `c
 | `foreman diff --task <slug> [--stat] [<worker>]` | What the run, or one worker, changed against its base; check it before `land` |
 | `foreman resume --task <slug>` | Start a new leader that continues an interrupted run from its record and reports |
 | `foreman respawn --task <slug> <name>[=<kind>[:<model>]]` | Restart a worker that stopped, in its existing worktree, optionally with another agent |
+| `foreman checkpoint --task <slug> [file.json]` | Read or update the run's saved proposals, the user's decisions and delivery receipts; see [Approval checkpoints](#approval-checkpoints-and-diagnostic-checks) |
+| `foreman dispatch --task <slug> <name> <id,id,...> "<text>"` | Send a worker its brief for approved items only, with a delivery receipt |
+| `foreman diagnose --task <slug> --argv <json-array>` | Run a check at the base, at each worker's commits and at each merge step, and name the first one that fails |
 | `foreman skills [--cwd <dir>] [--json]` | File-backed skills and agent commands you can point at in a task with `/name`. Searches the current folder (or `--cwd`), its Git root, and user folders. `--json` prints `{"skills":[{"name","kind","agent","scope","description","path"}]}`. A project entry hides a user entry of the same name and agent. |
 | `foreman new` | Open the task prompt in this terminal; plain `foreman` does the same once setup has run |
 | `foreman launcher [--ensure] [--json]` | A terminal that stays open and takes one task after another, for the Herdr phone app; `--ensure` opens one when `config.json` has `"launcher": true`, in the Herdr app space used last |
@@ -120,6 +123,7 @@ Everything lives in `~/.herdr-foreman/` (set `FOREMAN_HOME` to move it):
 | `worktreeSetupTimeoutMs` | `600000` | Time limit for that command | `900000` |
 | `copyFiles` | `[]` | Globs of untracked files copied into each worktree | `[".env*"]` |
 | `notifyCommand` | `null` | argv array run without a shell when `foreman wait` returns attention or done; `{title}` and `{body}` are filled in; failures are ignored | `["curl", "-s", "-H", "Title: {title}", "-d", "{body}", "https://ntfy.sh/my-topic"]` |
+| `budgetUsd` | `null` | Warn in a run's usage when the estimated cost of workers on metered API keys goes over this many US dollars; subscription workers do not count | `20` |
 | `knowledgeUrl` | `knowledge/agents.json` on GitHub | Where newer agent knowledge is fetched from; `false` turns it off | `false` |
 | `autoSetup` | `true` | `false` stops foreman adding or restoring its herdr and Herdr app shortcuts | `false` |
 | `launcher` | `false` | Keep a terminal titled `foreman: new task` for starting tasks from the phone, opened by `foreman setup` or `foreman launcher --ensure`; also set by setup's one-time question, `foreman launcher on\|off` or the desktop prompt's Phone launcher switch | `true` |

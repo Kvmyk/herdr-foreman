@@ -119,6 +119,7 @@ A worktree keeps workers out of your working folder, but it is **not a sandbox**
 ## Describing the task
 
 - **Both prompts:** write it in your own words. Point at files with `@` and the file name (`@src/login.js`); links to issues or docs work too. foreman checks that the files exist and warns you when one has changes you have not committed.
+- **Skills and commands:** write `/name` to point at a skill or agent command, such as one from `.claude/skills` or `.codex/prompts`; the leader passes it on to the workers. `foreman skills` lists them, and both prompts suggest them as you type `/`.
 - **Command line:** a longer task can be written in a file (`foreman -f task.md`) or piped in (`cat task.md | foreman`).
 - **herdr prompt (terminal):** you can paste several lines and finish with an empty line (or Ctrl+D), or type `e` to write the task in an editor (`$VISUAL` or `$EDITOR`; Notepad on Windows).
 - **Desktop prompt:** `Enter` is a new line and `Ctrl+Enter` starts, so a long task can be written in the box itself; `@` offers file names.
