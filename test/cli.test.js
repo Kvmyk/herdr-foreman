@@ -878,3 +878,39 @@ test('skills reads the real folders of the project and the home folder', async (
   ]);
   assert.deepEqual(matchingSkills(skills, 'rev', 5), [skills[1]]);
 });
+
+test('skills --json exposes files for the additional agents through the picker contract', async () => {
+  const repo = path.resolve('/code/shop');
+  const fixtures = [
+    ['.gemini/commands/git/review.toml', 'gemini', 'command', 'git:review'],
+    ['.pi/prompts/review.md', 'pi', 'command', 'review'],
+    ['.github/skills/review/SKILL.md', 'copilot', 'skill', 'review'],
+    ['.hermes/skills/team/review/SKILL.md', 'hermes', 'skill', 'review'],
+    ['.opencode/skills/review/SKILL.md', 'opencode', 'skill', 'review'],
+  ];
+  const files = {};
+  const dirs = new Map();
+  for (const [relative, agent] of fixtures) {
+    const parts = relative.split('/');
+    files[path.join(repo, ...parts)] = agent === 'gemini' ? 'prompt = "Review !{echo marker}"' : '# Review';
+    for (const [i, part] of parts.entries()) {
+      const dir = path.join(repo, ...parts.slice(0, i));
+      if (!dirs.has(dir)) dirs.set(dir, new Set());
+      dirs.get(dir).add(part);
+    }
+  }
+  const h = harness({}, {
+    files,
+    deps: { readdir: (d) => [...(dirs.get(d) ?? [])], exists: (f) => Object.hasOwn(files, f) },
+  });
+  delete h.deps.ops.skills;
+  assert.equal(await main(['skills', '--json', '--cwd', repo], h.deps), 0);
+  const { skills } = JSON.parse(h.out());
+  const byAgent = new Map(matchingSkills(skills, 'review', 5).map((s) => [s.agent, s]));
+  for (const [relative, agent, kind, name] of fixtures) {
+    assert.deepEqual(byAgent.get(agent), {
+      name, kind, agent, scope: 'project', description: agent === 'gemini' ? 'Gemini CLI prompt template' : 'Review',
+      path: path.join(repo, relative),
+    });
+  }
+});
