@@ -5,13 +5,28 @@ import { mkdirSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { makeTempDir } from './git-repo.js';
 import {
-  PROMPT_HOOK, chooseFolder, sameFolder, promptFolder, folderChoices, psQuote, windowsShell, startArgv,
+  PROMPT_HOOK, chooseFolder, sameFolder, promptFolder, folderChoices, matchingSkills, psQuote, skillMention, windowsShell, startArgv,
 } from '../app/foreman/folder.js';
 
 const SPACES = [
   { id: 'sp1', folder: 'C:\\made-here', active: false, tabs: [{ id: 'tb1' }, { id: 'tb2' }] },
   { id: 'sp2', folder: 'C:\\other-space', active: true, tabs: [{ id: 'tb9' }] },
 ];
+
+test('skillMention finds a trailing slash word at a whitespace boundary', () => {
+  assert.equal(skillMention('/'), '');
+  assert.equal(skillMention('use\n/tools:check-v1.2_now'), 'tools:check-v1.2_now');
+  for (const text of ['https://example.com', '@src/file', '(/review', '/review ']) {
+    assert.equal(skillMention(text), null);
+  }
+});
+
+test('matchingSkills filters by name without changing CLI order and caps results', () => {
+  const skills = [{ name: 'review' }, { name: 'test' }, { name: 'pr-review' }];
+  assert.deepEqual(matchingSkills(skills, 'REVIEW', 2), [skills[0], skills[2]]);
+  assert.deepEqual(matchingSkills(skills, '', 1), [skills[0]]);
+  assert.deepEqual(matchingSkills(skills, 'missing', 5), []);
+});
 
 test('chooseFolder: the origin pane\'s live folder first, then what focus said, then where the space starts', () => {
   const panes = [
