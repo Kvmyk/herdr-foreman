@@ -37,12 +37,19 @@ First read every file and link the user pointed to (the "Files the user pointed 
 
 Read enough to split the task well: structure, README, how to build, how to run the tests. Note the build and test commands and which files each part touches; the briefs pass them on so workers do not explore the repo again.
 
+Recipes: if the repo has a `.foreman-recipes/` folder, or there is a `recipes/` folder next to foreman's `config.json` (`foreman config` names it), list its `.md` files. A recipe describes a task that comes back (for example "release", "dependency update", "security review"): when it applies, the parts and their roles, the validation commands, and when to escalate to the user. If one fits the task, start the plan from it and say so in one line. It is a starting point: still adapt the parts to this repo and this task, and the user still approves as in every run.
+
 ## Step 2: plan
 
-1. Split the task into parts, each with one category from `categories`. Keep the files of different parts apart where you can.
+1. Split the task into parts, each with one category from `categories`. For each part, write down the files it will write and the parts it needs first (prerequisites). If two parts write the same file, merge them or give the file to one of them; say so in the plan. A part that needs another part's result is spawned (or briefed) only after that part is done.
 2. Use as many workers as there are parts that can run in parallel, at most `maxWorkers`. Three focused workers beat five scattered ones; a small task may need one.
 3. Choose harness + model + effort for each part. Trusted `stats` come first; otherwise follow `rules`, `harnesses` and `families`.
-4. Show the plan for information (do not wait for approval). One short line per worker, no wide table: worker name, part, category, agent, model, effort, and a short reason.
+4. Pick the path:
+   - **Direct path:** the task is concrete (it says what to change, not "find what could be better") and fits one or two parts. Skip Steps 4 and 5: after Step 3, send each worker the implementation brief of Step 6 with `foreman prompt` (there are no proposals to dispatch), with the task itself (or its part of it) as its item, then go on from Step 6's `foreman wait --phase implement`. The user approves once, at Step 8. In the journal, count it as one item proposed and approved per worker.
+   - **Full path:** everything else, and always for open-ended tasks, reviews and audits: Steps 4 to 9 in order.
+   When unsure, take the full path.
+5. Estimate the cost per worker and in total: tokens from `stats` (`avgCostUsd` for that agent and category when there is one), otherwise a rough guess from the part's size and the price per million tokens in `modelFacts`. Round it ("~$0.50", "~$2"); say "unknown" when there is nothing to go on. Add a one-line note when a worker uses a premium model or `high` effort or above, since that is where most of the cost goes.
+6. Show the plan for information (do not wait for approval). One short line per worker, no wide table: worker name, part, category, agent, model, effort, files it writes, estimated cost, and a short reason. Then one line: the path (direct or full) and the total estimate.
 
 ## Step 3: open the workers
 
@@ -85,24 +92,24 @@ Attention states:
 - `blocked`: a permission question; its `screen` shows it.
 - `idle` with `note`: the worker stopped without its report. Read its `screen` and nudge it once.
 - `error`: its agent hit an error (the Herdr app reports this); its `screen` shows it. Nudge it once with `foreman prompt`, or tell the user.
-- `gone`: its agent exited. Tell the user. Its worktree and work are still there: `foreman respawn --task <slug> <name>` restarts it in the same worktree (`<name>=<kind>[:<model>]` switches agents). It starts with no memory, so send its brief again.
+- `gone`: its agent exited. Tell the user. Its worktree and work are still there: `foreman respawn --task <slug> <name>` restarts it in the same worktree (`<name>=<kind>[:<model>]` switches agents) and hands it its saved brief with a handoff note. Check that it arrived (the respawn output, or `foreman read`); send the brief again only if it is missing.
 
 When all are done, run `foreman status --task <slug> --json`. Every worker must show `dirty: false`, `commitsAhead: 0` and `pushGuardArmed: true`. If a guard is not armed, tell the user. If one changed something, tell the user what and ask before discarding it with `git -C <worktree> checkout -- . && git -C <worktree> clean -fd`.
 
 ## Step 5: one list for the user
 
-Read all `proposals.md` files in one command. Merge duplicates, drop vague items, sort by weight, and show one numbered list with authors:
+Read all `proposals.md` files in one command. Merge duplicates, drop vague items and sort by weight. Register the kept items in one call: write `{"proposals":[{"worker":"sec1","text":"..."}, ...]}` to a file and run `foreman checkpoint --task <slug> <file>`; it returns a stable id per item. Show one numbered list with authors. Show at most about 12 items: the high and medium ones first; when there are more, fold the rest (usually the low ones) into one line such as "7 more low items; say 'show low' to see them":
 
 ```
 1. [high] api/auth.ts: token never expires -> add exp and check it   (sec1)
 2. [medium] /login has no rate limit -> add one                      (sec2)
 ```
 
-Keep each line short; the author goes on its own line if it does not fit. Ask which items to do (the user may answer like "1 and 3 yes, 2 no") and wait. For each worker, note how many items it proposed and how many were approved and rejected.
+Keep each line short; the author goes on its own line if it does not fit. Ask which items to do and wait. Say the short answers that work: "all", "high" (every high item), "none", or numbers such as "1 3 5" (the user may also answer like "1 and 3 yes, 2 no"). Save the answer in one call: `{"decisions":[{"id":"<id>","decision":"approved"}, ...]}` (or `"rejected"`) with `foreman checkpoint --task <slug> <file>`. `foreman checkpoint --task <slug>` without a file prints the saved state, so the journal counts (proposed, approved, rejected per worker) come from there.
 
 ## Step 6: implementation brief
 
-Give each approved item to the worker that found it (it has the context) unless another clearly fits better. Send all briefs in one call with `foreman prompt --task <slug> <name> "<brief>"`:
+Give each approved item to the worker that found it (it has the context) unless another clearly fits better. Send all briefs in one shell call with `foreman dispatch --task <slug> <name> <id,id,...> "<brief>"`, the ids from Step 5. It refuses ids not approved for that worker, or while an earlier dispatch to it is still pending, and records a delivery receipt. If it reports the brief as not submitted, deal with it as in Step 4, then record the result with `foreman checkpoint` (`{"receipts":[{"id":"<receipt>","status":"submitted"}]}`, or `"unsubmitted"`):
 
 > Implement only these approved items: <items>. Work only in your worktree. Commit on your branch with Conventional Commits messages (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, ...), never `wip` commits; commit nothing outside these items. Run <test command>. Write at most 5 lines to <reportDir>/report.md: what changed and the test result. Reply only DONE when finished.
 
@@ -115,7 +122,7 @@ Run `foreman merge --task <slug> --json`. It collects the workers' commits on th
 - `refused` (uncommitted changes): ask that worker to commit, then merge again.
 - `conflict`: resolve it in the merge worktree if trivial; otherwise ask the worker who owns the change. Then merge again; merging again is safe.
 
-In the merge worktree, run the build and the tests, and review `git -C <worktree> diff --stat <base>`. Open the full diff only for files that need a closer look. If something is wrong, send fixes to the right worker, wait, and merge again.
+In the merge worktree, run the build and the tests, and review `git -C <worktree> diff --stat <base>`. Open the full diff only for files that need a closer look. If the build or tests fail and the cause is not obvious from the output, run `foreman diagnose --task <slug> --argv '["<program>","<arg>",...]' --json` with the failing command: it reruns it against the base, each worker's commits and the merge steps, and `firstFailure` names the step that broke. Send fixes to that worker (or the right one), wait, and merge again.
 
 ## Step 8: ask the user
 
@@ -140,7 +147,7 @@ Summarise what changed, in which files, and the test result. Tell the user they 
 2. Tell the user you are done in one or two sentences, and offer two things: close your tab, or "send the next task here". If they send the next task, save their reply to a file and run `foreman -f <file>`.
 3. If they want to close your tab, run `foreman close-leader` as your very last action. Otherwise leave the tab open. herdr or the Herdr app keeps running either way.
 
-If you have to stop before step 9 (the user cancels, or something breaks), ask whether to clean up or keep the run for later. To clean up, run `foreman cleanup --task <slug>`. To keep it, leave the worktrees as they are and tell the user that `foreman resume --task <slug>` continues the run later with a new leader, and that `foreman runs` lists their runs. `foreman cleanup` without `--task` lists runs left behind from earlier.
+If you have to stop before step 9 (the user cancels, or something breaks), ask whether to clean up or keep the run for later. To clean up, run `foreman cleanup --task <slug>`. To keep it, leave the worktrees as they are and tell the user that `foreman resume --task <slug>` continues the run later with a new leader (the new leader reads what was decided so far with `foreman checkpoint --task <slug>`), and that `foreman runs` lists their runs. `foreman cleanup` without `--task` lists runs left behind from earlier.
 
 ## Permission questions from workers
 

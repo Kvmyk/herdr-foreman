@@ -117,52 +117,41 @@ async function appPlace({ herdr, pane, newTab, task, workers, layout }) {
   return workers.map(() => place);
 }
 
-async function openPanes({ herdr, pane, newTab, task, workers, layout }) {
+async function openPanes({ herdr, pane, newTab, task, workers, layout, created }) {
+  const openTab = async (options) => {
+    const { paneId } = await herdr.tabCreate(options);
+    created.push(paneId);
+    return paneId;
+  };
   if (layout === 'tabs') {
-    const made = [];
-    try {
-      for (const w of workers) made.push((await herdr.tabCreate({ cwd: w.worktree, label: tabTitle(w.name, task), focus: false })).paneId);
-      return made;
-    } catch (err) {
-      await Promise.allSettled(made.map((id) => herdr.paneClose(id)));
-      throw err;
-    }
+    const panes = [];
+    for (const w of workers) panes.push(await openTab({ cwd: w.worktree, label: tabTitle(w.name, task), focus: false }));
+    return panes;
   }
   const { leaderRatio, cols, rows, colRatios, rowRatios } = planPanes(workers.length, { layout, newTab });
   const cwdAt = (c, j) => workers[rows.slice(0, c).reduce((s, n) => s + n, 0) + j].worktree;
-  const created = [];
-  const split = async (o) => {
-    const id = await herdr.paneSplit(o);
+  const split = async (options) => {
+    const id = await herdr.paneSplit(options);
     created.push(id);
     return id;
   };
-
-  let region;
-  if (newTab) {
-    region = (await herdr.tabCreate({ cwd: cwdAt(0, 0), label: `foreman:${task}`, focus: false })).paneId;
-  } else {
-    region = await split({ pane, direction: 'right', ratio: leaderRatio, cwd: cwdAt(0, 0) });
+  const region = newTab
+    ? await openTab({ cwd: cwdAt(0, 0), label: 'foreman:' + task, focus: false })
+    : await split({ pane, direction: 'right', ratio: leaderRatio, cwd: cwdAt(0, 0) });
+  const columns = [region];
+  for (let i = 1; i < cols; i++) {
+    columns.push(await split({ pane: columns[i - 1], direction: 'right', ratio: colRatios[i - 1], cwd: cwdAt(i, 0) }));
   }
-
-  try {
-    const columns = [region];
-    for (let i = 1; i < cols; i++) {
-      columns.push(await split({ pane: columns[i - 1], direction: 'right', ratio: colRatios[i - 1], cwd: cwdAt(i, 0) }));
+  const panes = [];
+  for (let c = 0; c < cols; c++) {
+    const cell = [columns[c]];
+    const ratios = rowRatios[c];
+    for (let j = 1; j < rows[c]; j++) {
+      cell.push(await split({ pane: cell[j - 1], direction: 'down', ratio: ratios[j - 1], cwd: cwdAt(c, j) }));
     }
-    const panes = [];
-    for (let c = 0; c < cols; c++) {
-      const cell = [columns[c]];
-      const ratios = rowRatios[c];
-      for (let j = 1; j < rows[c]; j++) {
-        cell.push(await split({ pane: cell[j - 1], direction: 'down', ratio: ratios[j - 1], cwd: cwdAt(c, j) }));
-      }
-      panes.push(...cell);
-    }
-    return panes;
-  } catch (err) {
-    await Promise.allSettled([region, ...created].filter(Boolean).map((id) => herdr.paneClose(id)));
-    throw err;
+    panes.push(...cell);
   }
+  return panes;
 }
 
 // The end of an agent's pane, by name or by pane id; '' when it cannot be read.
@@ -322,7 +311,33 @@ export async function spawnWorkers({
 
   // Remember whether foreman turns on extensions.worktreeConfig, so cleanup can undo it.
   const ownsWorktreeConfig = existing?.ownsWorktreeConfig ?? !(await git.worktreeConfigEnabled(repo));
+  const startedAt = new Date(now()).toISOString();
+  const record = (previous) => ({
+    // History fields (phase, merged, ...) written by later commands stay.
+    ...previous,
+    task,
+    repo,
+    base,
+    ...(snapshot ? { snapshot } : {}),
+    ...(runBranch ? { branch: runBranch } : {}),
+    ...(usedBase ? { baseBranch: usedBase } : {}),
+    ...(backend === 'app' ? { backend } : {}),
+    layout,
+    createdAt: previous?.createdAt ?? startedAt,
+    updatedAt: startedAt,
+    phase: previous?.phase ?? 'spawned',
+    ownsWorktreeConfig,
+    ...(auto ? { auto: true } : {}),
+    workers: [
+      ...(previous?.workers ?? []).filter(({ name }) => !workers.some((worker) => worker.name === name)),
+      ...workers.map(({ name, kind, model, auto = false, paneId, worktree, branch, reportDir, status = 'starting', error = null }) => ({ name, kind, model, auto, paneId, worktree, branch, reportDir, startedAt, status, error })),
+    ],
+  });
+
   const made = [];
+  const created = [];
+  let setup;
+  let startArgs;
   try {
     for (const w of workers) {
       await git.addWorktree(repo, w.worktree, w.branch, base);
@@ -330,38 +345,54 @@ export async function spawnWorkers({
       await git.armPushGuard(w.worktree);
       mkdir(w.reportDir, { recursive: true });
     }
+    // Copy untracked files and run the setup command before the agents start.
+    setup = prepare ? await prepare(workers) : { results: [], warnings: [] };
+    warnings.push(...setup.warnings);
+
+    // Sandboxed agents (codex) need the repository's .git writable to commit in a worktree.
+    const gitDirs = auto ? [await git.commonDir(repo).catch(() => null)].filter(Boolean) : [];
+    const argsOf = new Map();
+    startArgs = workers.map((w) => {
+      const start = agentArgs({ name: w.name, kind: w.kind, model: w.model, effort, auto, full, config, dirs: gitDirs, worktree: w.worktree });
+      w.auto = start.auto;
+      warnings.push(...start.warnings);
+      argsOf.set(w.kind, [...new Set([...(argsOf.get(w.kind) ?? []), ...flagsOf(start.args)])]);
+      return start.args;
+    });
+    // Each kind's start flags are checked once against its own --help.
+    if (run) warnings.push(...await checkStartFlags({ run, byKind: argsOf }));
     if (backend === 'app') {
       const places = await appPlace({ herdr, pane, newTab, task, workers, layout });
       workers.forEach((w, i) => { w.place = places[i]; w.paneId = null; });
     } else {
-      const panes = await openPanes({ herdr, pane, newTab, task, workers, layout });
+      const panes = await openPanes({ herdr, pane, newTab, task, workers, layout, created });
       workers.forEach((w, i) => { w.paneId = panes[i]; });
     }
+    saveRun(record(loadRun(task, { paths, readFile }) ?? existing), { paths, writeFile, mkdir });
   } catch (err) {
-    for (const w of made) {
-      await git.removeWorktree(repo, w.worktree).catch(() => {});
-      await git.deleteBranch(repo, w.branch).catch(() => {});
+    const cleanupErrors = [];
+    const clean = async (resource, remove) => {
+      try {
+        await remove();
+      } catch (cause) {
+        cleanupErrors.push(resource + ': ' + (cause?.message ?? cause));
+      }
+    };
+    for (const id of created.reverse()) await clean('pane ' + id, () => herdr.paneClose(id));
+    for (const w of made.reverse()) {
+      await clean('worktree ' + w.worktree, () => git.removeWorktree(repo, w.worktree));
+      await clean('branch ' + w.branch, () => git.deleteBranch(repo, w.branch));
+    }
+    if (!cleanupErrors.length && !existing && ownsWorktreeConfig && made.length && git.disableWorktreeConfig) {
+      await clean('worktree config in ' + repo, async () => {
+        if (await git.worktreeConfigEnabled(repo)) await git.disableWorktreeConfig(repo);
+      });
+    }
+    if (cleanupErrors.length) {
+      throw Object.assign(new Error(err.message + '\nRollback failed for ' + cleanupErrors.join('\n'), { cause: err }), { code: err.code });
     }
     throw err;
   }
-
-  // Copy untracked files and run the setup command before the agents start.
-  const setup = prepare ? await prepare(workers) : { results: [], warnings: [] };
-  warnings.push(...setup.warnings);
-
-  // Sandboxed agents (codex) need the repository's .git writable to commit in a worktree.
-  const gitDirs = auto ? [await git.commonDir(repo).catch(() => null)].filter(Boolean) : [];
-  const argsOf = new Map();
-  const startArgs = workers.map((w) => {
-    const start = agentArgs({ name: w.name, kind: w.kind, model: w.model, effort, auto, full, config, dirs: gitDirs, worktree: w.worktree });
-    w.auto = start.auto;
-    warnings.push(...start.warnings);
-    argsOf.set(w.kind, [...new Set([...(argsOf.get(w.kind) ?? []), ...flagsOf(start.args)])]);
-    return start.args;
-  });
-  // Each kind's start flags are checked once against its own --help.
-  if (run) warnings.push(...await checkStartFlags({ run, byKind: argsOf }));
-
 
   const answeredEarly = new Set();
   const results = await Promise.all(workers.map(async (w, i) => {
@@ -375,6 +406,8 @@ export async function spawnWorkers({
         parent: pane ?? null, labels: { 'foreman.task': task, 'foreman.role': 'worker' },
         where: `${path.basename(repo)} / ${task}`, windowOpen, ownTab: Boolean(w.place?.ownTab),
       });
+    } catch (err) {
+      return { ok: false, code: err?.code ?? 'agent_start_failed', message: err?.message ?? String(err), rejected: true };
     } finally {
       done = true;
     }
@@ -388,6 +421,7 @@ export async function spawnWorkers({
     if (res.ok) continue;
     w.error = `${res.code}: ${res.message}`;
     w.exited = res.code === 'agent_exited';
+    if (res.rejected) continue;
     const first = await readTail(herdr, [w.name, w.paneId]);
     if (first) w.screen = first;
     const { answered, screen } = await answerStartDialogs({ herdr, w, auto, sleep, pressed: answeredEarly.has(w.name) });
@@ -411,28 +445,6 @@ ${screen}`;
     });
   } catch { /* the note about failures is optional */ }
 
-  const startedAt = new Date(now()).toISOString();
-  const record = {
-    // History fields (phase, merged, ...) written by later commands stay.
-    ...existing,
-    task,
-    repo,
-    base,
-    ...(snapshot ? { snapshot } : {}),
-    ...(runBranch ? { branch: runBranch } : {}),
-    ...(usedBase ? { baseBranch: usedBase } : {}),
-    ...(backend === 'app' ? { backend } : {}),
-    layout,
-    createdAt: existing?.createdAt ?? startedAt,
-    updatedAt: startedAt,
-    phase: existing?.phase ?? 'spawned',
-    ownsWorktreeConfig,
-    ...(auto ? { auto: true } : {}),
-    workers: [
-      ...(existing?.workers ?? []),
-      ...workers.map(({ name, kind, model, auto = false, paneId, worktree, branch, reportDir }) => ({ name, kind, model, auto, paneId, worktree, branch, reportDir, startedAt })),
-    ],
-  };
-  saveRun(record, { paths, writeFile, mkdir });
+  saveRun(record(loadRun(task, { paths, readFile }) ?? existing), { paths, writeFile, mkdir });
   return { workers, warnings, snapshot, setup: setup.results };
 }

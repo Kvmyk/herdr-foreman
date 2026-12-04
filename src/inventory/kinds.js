@@ -25,8 +25,8 @@ const ready = (models, defaultModel = null) => ({ status: 'ready', reason: null,
 const unavailable = (reason) => ({ status: 'unavailable', reason, models: [], defaultModel: null });
 const firstLine = (res) => lines(res.stderr || res.stdout)[0] ?? `exit code ${res.code}`;
 
-async function probeClaude({ run, readJson, home, timeoutMs }) {
-  const res = await run('claude', ['auth', 'status'], { timeoutMs });
+async function probeClaude({ run, readJson, home, timeoutMs, signal }) {
+  const res = await run('claude', ['auth', 'status'], { timeoutMs, signal });
   let status;
   try {
     status = JSON.parse(res.stdout);
@@ -40,8 +40,8 @@ async function probeClaude({ run, readJson, home, timeoutMs }) {
 }
 
 // agy >= 1.5 prints "slug<TAB>Display name"; older versions print the name only.
-async function probeAgy({ run, readJson, home, timeoutMs }) {
-  const res = await run('agy', ['models'], { timeoutMs });
+async function probeAgy({ run, readJson, home, timeoutMs, signal }) {
+  const res = await run('agy', ['models'], { timeoutMs, signal });
   const rows = res.code === 0 ? res.stdout.replace(ANSI, '').split(/\r?\n/).filter((l) => l.trim() && !/\.\.\.\s*$/.test(l)) : [];
   const models = rows.map((l) => {
     const [id, name] = l.split('\t').map((s) => s.trim());
@@ -56,8 +56,8 @@ async function probeAgy({ run, readJson, home, timeoutMs }) {
   return ready(models, match?.id ?? null);
 }
 
-async function probeOpencode({ run, readJson, home, timeoutMs }) {
-  const res = await run('opencode', ['models'], { timeoutMs });
+async function probeOpencode({ run, readJson, home, timeoutMs, signal }) {
+  const res = await run('opencode', ['models'], { timeoutMs, signal });
   const ids = res.code === 0 ? lines(res.stdout).filter((l) => /^[\w.-]+\/\S+$/.test(l)) : [];
   if (!ids.length) return unavailable(`no models; add a provider with "opencode auth login" (${firstLine(res)})`);
   const recent = readJson(path.join(home, '.local', 'state', 'opencode', 'model.json'))?.recent?.[0];
@@ -65,8 +65,8 @@ async function probeOpencode({ run, readJson, home, timeoutMs }) {
   return ready(ids.map((id) => ({ id, access: accessForModel(id) })), defaultModel);
 }
 
-async function probePi({ run, readJson, home, timeoutMs }) {
-  const res = await run('pi', ['--list-models'], { timeoutMs });
+async function probePi({ run, readJson, home, timeoutMs, signal }) {
+  const res = await run('pi', ['--list-models'], { timeoutMs, signal });
   const rows = lines(res.stdout);
   const header = rows.findIndex((l) => /^provider\s+model\b/.test(l));
   const ids = header < 0 ? [] : rows.slice(header + 1).map((l) => l.split(/\s+/)).filter((c) => c.length >= 2).map(([p, m]) => `${p}/${m}`);
@@ -125,13 +125,15 @@ function codexConfiguredModel(home) {
   return null;
 }
 
-async function probeCodex({ run, readJson, home, timeoutMs, now = Date.now }) {
-  const res = await run('codex', ['login', 'status'], { timeoutMs });
+async function probeCodex({ run, readJson, home, timeoutMs, signal, now = Date.now }) {
+  const res = await run('codex', ['login', 'status'], { timeoutMs, signal });
   if (res.code !== 0) return unavailable(`not signed in; run "codex login" (${firstLine(res)})`);
   if (readJson && codexLoginExpired({ readJson, home, now })) return unavailable('sign-in expired; run "codex login"');
-  const models = codexCachedModels(home).map((id) => ({ id, access: 'subscription' }));
+  const auth = readJson?.(path.join(home, '.codex', 'auth.json'));
+  const access = auth?.auth_mode === 'apikey' || /api key/i.test(res.stdout + res.stderr) ? 'api' : 'subscription';
+  const models = codexCachedModels(home).map((id) => ({ id, access }));
   const defaultModel = codexConfiguredModel(home);
-  const out = ready(models, defaultModel);
+  const out = { ...ready(models, defaultModel), access };
   if (defaultModel && models.length && !models.some((m) => m.id === defaultModel)) {
     out.reason = `configured model "${defaultModel}" in ~/.codex/config.toml is not offered by codex now; pass a model explicitly`;
   }

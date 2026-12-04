@@ -157,14 +157,24 @@ test('saveAgents keeps kind and status and never fails the list', () => {
   assert.equal(saveAgents({ writeFile: () => { throw new Error('read-only'); }, file: '/h/agents.json' }, agents), agents);
 });
 
-test('inventory marks slow probe as unknown', async () => {
-  const run = fakeRun([
-    [/--version$/, { stdout: '1\n' }],
-    ['agy models', () => new Promise((r) => setTimeout(() => r({ stdout: 'x\n' }), 500))],
-  ]);
+test('inventory cancels slow probes and waits for subprocess cleanup', async () => {
+  let versionSignal;
+  let cleaned = false;
+  const run = async (_cmd, args, { signal }) => {
+    if (args[0] === '--version') {
+      versionSignal = signal;
+      return { stdout: '1\n' };
+    }
+    await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }));
+    assert.equal(signal, versionSignal);
+    await new Promise((resolve) => setImmediate(resolve));
+    cleaned = true;
+    return { timedOut: true };
+  };
   const list = await inventory({ run, which: (k) => (k === 'agy' ? '/bin/agy' : null), env: {}, home, readJson: () => null, exists: () => false, timeoutMs: 50 });
   assert.equal(list[0].status, 'unknown');
   assert.equal(list[0].reason, 'probe timed out');
+  assert.equal(cleaned, true);
 });
 
 test('inventory honours exclude', async () => {

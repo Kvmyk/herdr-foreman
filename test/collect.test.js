@@ -1,6 +1,6 @@
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, writeFileSync, readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, writeFileSync, readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { run as runProcess } from '../src/run.js';
@@ -10,19 +10,30 @@ import { workerStatus, mergeWorkers, land, cleanup, findLeftovers } from '../src
 import { makeRepo, commitFile, git as rawGit } from './git-repo.js';
 
 const git = createGit({ run: runProcess });
+let template;
+let baseCommit;
+after(() => {
+  if (template) rmSync(template, { recursive: true, force: true });
+});
 
-async function setup(names = ['w1', 'w2']) {
-  const repo = makeRepo({ 'a.txt': 'one\n', 'shared.txt': 'base\n' });
+async function setup(names = ['w1', 'w2'], { guard = false, worktreeConfig = guard } = {}) {
+  if (!template) {
+    template = makeRepo({ 'a.txt': 'one\n', 'shared.txt': 'base\n' });
+    baseCommit = rawGit(template, 'rev-parse', 'HEAD');
+  }
   const home = mkdtempSync(path.join(tmpdir(), 'foreman-home-'));
+  const repo = path.join(home, 'repo');
+  cpSync(template, repo, { recursive: true });
+  if (worktreeConfig && !guard) rawGit(repo, 'config', 'extensions.worktreeConfig', 'true');
   const paths = { runs: path.join(home, 'runs'), worktrees: path.join(home, 'worktrees') };
-  const base = await git.head(repo);
+  const base = baseCommit;
   const root = worktreeRoot({ paths, repo, task: 't' });
   const workers = [];
   for (const [i, name] of names.entries()) {
     const worktree = path.join(root, name);
     const branch = `foreman-work/t/${name}`;
     await git.addWorktree(repo, worktree, branch, base);
-    await git.armPushGuard(worktree);
+    if (guard) await git.armPushGuard(worktree);
     const reportDir = path.join(paths.runs, 't', name);
     mkdirSync(reportDir, { recursive: true });
     workers.push({ name, kind: 'claude', model: null, paneId: `w1:p${i + 2}`, worktree, branch, reportDir });
@@ -42,7 +53,7 @@ function fakeHerdr(log, { failClose = false, agents = null, panes = [] } = {}) {
 }
 
 test('status shows dirty, commits ahead and reports', async () => {
-  const { run } = await setup();
+  const { run } = await setup(undefined, { guard: true });
   commitFile(run.workers[0].worktree, 'b.txt', 'b\n');
   writeFileSync(path.join(run.workers[1].worktree, 'a.txt'), 'edited\n');
   writeFileSync(path.join(run.workers[1].reportDir, 'proposals.md'), '- [high] a.txt: x -> y\n');
@@ -251,18 +262,18 @@ test('cleanup removes merge worktree and keeps foreman branch unless asked', asy
 });
 
 test('cleanup restores extensions.worktreeConfig only when foreman turned it on', async () => {
-  const a = await setup();
+  const a = await setup(undefined, { worktreeConfig: true });
   assert.equal(await git.worktreeConfigEnabled(a.repo), true);
   await cleanup({ run: { ...a.run, ownsWorktreeConfig: true }, git, herdr: fakeHerdr([]), paths: a.paths, exists: existsSync });
   assert.equal(await git.worktreeConfigEnabled(a.repo), false);
 
-  const b = await setup();
+  const b = await setup(undefined, { worktreeConfig: true });
   await cleanup({ run: { ...b.run, ownsWorktreeConfig: false }, git, herdr: fakeHerdr([]), paths: b.paths, exists: existsSync });
   assert.equal(await git.worktreeConfigEnabled(b.repo), true);
 });
 
 test('cleanup keeps extensions.worktreeConfig while another foreman worktree remains', async () => {
-  const a = await setup(['w1', 'w2']);
+  const a = await setup(undefined, { worktreeConfig: true });
   const keep = a.run.workers[1];
   const run = { ...a.run, ownsWorktreeConfig: true, workers: [a.run.workers[0]] };
   await cleanup({ run, git, herdr: fakeHerdr([]), paths: a.paths, exists: existsSync });

@@ -1,7 +1,7 @@
 // What a person reads for each command (JSON stays the machine format).
 import { table, isNarrow, wrap, kv } from './ui.js';
 
-const dur = (s) => {
+export const dur = (s) => {
   if (s === null || s === undefined) return '-';
   if (s < 60) return `${s}s`;
   if (s < 3600) return `${Math.floor(s / 60)}m${String(s % 60).padStart(2, '0')}s`;
@@ -90,6 +90,9 @@ export function formatBrief(b, ui) {
     for (const u of b.unavailable) out.push(`  ${u.kind.padEnd(10)}${ui.yellow(u.status)}${u.reason ? `: ${u.reason}` : ''}`);
   }
   for (const w of b.warnings ?? []) out.push('', ui.yellow(`warning: ${w}`));
+  for (const [category, rows] of Object.entries(b.stats ?? {})) {
+    for (const r of rows) out.push(`  ${category}: ${r.kind} ${r.model ?? 'default'}, n=${r.n} (${r.uncertainty} uncertainty)`);
+  }
   if (b.repoDirty) out.push('', ui.yellow('Your working tree has uncommitted changes; workers start from the last commit.'));
   out.push('', ui.dim('Add --json for the full brief.'));
   return out.join('\n');
@@ -115,8 +118,8 @@ export function formatStats(stats, ui) {
   const out = [];
   for (const cat of cats) {
     out.push(ui.bold(cat));
-    const rows = stats[cat].map((r) => [r.kind, r.model ?? '-', String(r.n), pct(r.approvalRate), pct(r.firstPassRate), pct(r.stuckRate), r.trusted ? '' : ui.dim('few samples')]);
-    out.push(table({ headers: ['AGENT', 'MODEL', 'RUNS', 'APPROVED', 'FIRST PASS', 'STUCK', ''], rows, ui }));
+    const rows = stats[cat].map((r) => [r.kind, [r.model, r.effort, r.taskSize].filter(Boolean).join(' / ') || '-', String(r.n), pct(r.approvalRate), pct(r.firstPassRate), pct(r.stuckRate), r.trusted ? 'lower' : ui.dim('few samples (high)')]);
+    out.push(table({ headers: ['AGENT', 'MODEL', 'RUNS', 'APPROVED', 'FIRST PASS', 'STUCK', 'UNCERTAINTY'], rows, ui }));
   }
   return out.join('\n');
 }

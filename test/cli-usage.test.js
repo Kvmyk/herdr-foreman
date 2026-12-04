@@ -97,3 +97,23 @@ test('foreman watch passes the task and the environment on, so the report names 
   assert.equal(code, 0);
   assert.ok(out.includes(statusSeq({ state: 'done', msg: 'Every worker of fix-login has finished' })));
 });
+
+test('watch shows a header with progress, age and time, and ends with a bell and a summary', async () => {
+  const { watchHeader } = await import('../src/watch.js');
+  const at = new Date(2026, 11, 3, 21, 58).getTime();
+  assert.equal(
+    watchHeader([{ name: 'a', state: 'working', ageS: 252 }, { name: 'b', state: 'idle', report: true, ageS: 100 }], { task: 'fix-login', now: at }),
+    'fix-login · 1 of 2 finished · 4m12s · updated 21:58',
+  );
+  assert.equal(watchHeader([], { elapsedS: 5, now: at }), 'workers · 0 of 0 finished · 5s · updated 21:58');
+  const states = [[{ name: 'a', state: 'working', ageS: 10 }], [{ name: 'a', state: 'idle', report: true, ageS: 15 }]];
+  let n = 0;
+  let out = '';
+  await runWatch({ status: async () => states[n++], render: () => 'table', stdout: { write: (s) => { out += s; } }, sleep: async () => {}, tty: true, env: {}, task: 'fix-login', now: () => at });
+  assert.match(out, /fix-login · 0 of 1 finished · 10s · updated 21:58\n\ntable\n/);
+  assert.match(out, /every worker has finished \(1 of 1\); the leader reviews them now \(foreman show --task fix-login has the reports\)\n\x07$/);
+  let plain = '';
+  n = 0;
+  await runWatch({ status: async () => states[n++], render: () => 'table', stdout: { write: (s) => { plain += s; } }, sleep: async () => {}, tty: false, env: {} });
+  assert.ok(!plain.includes('\x07'));
+});

@@ -2,33 +2,24 @@
 // macOS and Linux. npm installs CLIs on Windows as .cmd shims, which Node can
 // only start through cmd.exe, so those get a shell with strictly checked args.
 import { spawn } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
+import { accessSync, constants, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 const SHELL_UNSAFE = /["%!^&|<>\r\n]/;
 
-// Each PATH folder is listed once per process instead of checked file by file:
-// looking for the 24 agent kinds asked thousands of exists() calls (~0.5 s on Windows).
-const listings = new Map();
-function listed(file) {
-  const dir = path.dirname(file);
-  if (!listings.has(dir)) {
-    let names = null;
-    try {
-      names = new Set(readdirSync(dir).map((n) => (process.platform === 'win32' ? n.toLowerCase() : n)));
-    } catch {
-      // not a readable folder: ask the file itself
-    }
-    listings.set(dir, names);
+function executable(file) {
+  try {
+    if (!statSync(file, { throwIfNoEntry: false })?.isFile()) return false;
+    if (process.platform !== 'win32') accessSync(file, constants.X_OK);
+    return true;
+  } catch {
+    return false;
   }
-  const names = listings.get(dir);
-  if (!names) return existsSync(file);
-  const base = path.basename(file);
-  return names.has(process.platform === 'win32' ? base.toLowerCase() : base);
 }
 
-export function which(name, { env = process.env, platform = process.platform, exists = listed } = {}) {
+export function which(name, { env = process.env, platform = process.platform, exists = executable, listings } = {}) {
   const p = platform === 'win32' ? path.win32 : path.posix;
+  const normalize = (entry) => platform === 'win32' ? entry.toLowerCase() : entry;
   const exts = platform === 'win32'
     ? (env.PATHEXT || env.Pathext || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean)
     : [''];
@@ -40,8 +31,17 @@ export function which(name, { env = process.env, platform = process.platform, ex
   }
   const dirs = (env.PATH || env.Path || '').split(platform === 'win32' ? ';' : ':').filter(Boolean);
   for (const dir of dirs) {
+    if (listings && !listings.has(dir)) {
+      try {
+        listings.set(dir, new Set(readdirSync(dir).map(normalize)));
+      } catch {
+        // Traversing a directory can be allowed even when listing it is not.
+        listings.set(dir, null);
+      }
+    }
+    const names = listings?.get(dir);
     for (const c of candidates(p.join(dir, name))) {
-      if (exists(c)) return c;
+      if ((!names || names.has(normalize(p.basename(c)))) && exists(c)) return c;
     }
   }
   return null;
@@ -50,8 +50,12 @@ export function which(name, { env = process.env, platform = process.platform, ex
 // input: written to the program's standard input, which is then closed; with
 // inputOpenUntil(stdoutSoFar), closed only once that says true (a program
 // such as `hc connect` stops at the end of its input, answered or not).
-export function run(cmd, args = [], { cwd, env, timeoutMs = 30000, input, inputOpenUntil = null } = {}) {
+export function run(cmd, args = [], { cwd, env, timeoutMs = 30000, input, inputOpenUntil = null, signal } = {}) {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      resolve({ code: null, stdout: '', stderr: '', timedOut: true });
+      return;
+    }
     const resolved = which(cmd, { env: env ?? process.env });
     if (!resolved) {
       const err = new Error(`program not found: ${cmd}`);
@@ -60,7 +64,8 @@ export function run(cmd, args = [], { cwd, env, timeoutMs = 30000, input, inputO
       return;
     }
 
-    const isShim = process.platform === 'win32' && /\.(cmd|bat)$/i.test(resolved);
+    const windows = process.platform === 'win32';
+    const isShim = windows && /\.(cmd|bat)$/i.test(resolved);
     let child;
     const stdio = [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'];
     if (isShim) {
@@ -75,7 +80,7 @@ export function run(cmd, args = [], { cwd, env, timeoutMs = 30000, input, inputO
       const line = [`"${resolved}"`, ...args.map((a) => quote(String(a)))].join(' ');
       child = spawn(line, { cwd, env, shell: true, windowsHide: true, stdio });
     } else {
-      child = spawn(resolved, args, { cwd, env, windowsHide: true, stdio });
+      child = spawn(resolved, args, { cwd, env, detached: !windows, windowsHide: true, stdio });
     }
 
     let stdout = '';
@@ -91,22 +96,47 @@ export function run(cmd, args = [], { cwd, env, timeoutMs = 30000, input, inputO
     });
     child.stderr.setEncoding('utf8').on('data', (d) => { stderr += d; });
 
-    const timer = setTimeout(() => {
+    let termination;
+    const terminate = () => {
+      if (timedOut) return;
       timedOut = true;
-      if (process.platform === 'win32' && child.pid) {
+      if (!child.pid) return;
+      if (windows) {
         // Kill the whole tree: a shim leaves the real program as a grandchild.
-        spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+        termination = new Promise((done) => {
+          const killer = spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+          killer.once('error', () => done(false));
+          killer.once('close', (code) => done(code === 0));
+        }).then((killed) => {
+          if (killed) return;
+          child.kill('SIGKILL');
+          child.stdout.destroy();
+          child.stderr.destroy();
+        });
       } else {
-        child.kill('SIGKILL');
+        try {
+          process.kill(-child.pid, 'SIGKILL');
+        } catch (err) {
+          if (err.code !== 'ESRCH') child.kill('SIGKILL');
+          child.stdout.destroy();
+          child.stderr.destroy();
+        }
       }
-    }, timeoutMs);
+    };
+    const timer = setTimeout(terminate, timeoutMs);
+    signal?.addEventListener('abort', terminate, { once: true });
+    const clear = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', terminate);
+    };
 
     child.on('error', (err) => {
-      clearTimeout(timer);
+      clear();
       reject(err);
     });
-    child.on('close', (code) => {
-      clearTimeout(timer);
+    child.on('close', async (code) => {
+      clear();
+      await termination;
       resolve({ code: timedOut ? null : code, stdout, stderr, timedOut });
     });
 

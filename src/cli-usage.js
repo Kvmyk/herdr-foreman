@@ -3,7 +3,7 @@
 
 const USAGE = {
   agents: 'foreman agents [--json] [--quick]',
-  brief: 'foreman brief [--json]',
+  brief: 'foreman brief [--json] [--refresh]',
   spawn: 'foreman spawn --task <slug> [--branch <type>/<name>] [--base <branch>] [--new-tab] [--effort low|medium|high|xhigh|max] [--full] [--auto] [--include-uncommitted] [--json] <name>=<kind>[:<model>]...',
   wait: 'foreman wait --task <slug> [--phase investigate|implement] [--only a,b] [--timeout ms] [--json]',
   status: 'foreman status --task <slug> [--json]',
@@ -26,6 +26,9 @@ const USAGE = {
   runs: 'foreman runs [--json]',
   show: 'foreman show --task <slug> [--json]',
   diff: 'foreman diff --task <slug> [--stat] [--json] [<worker>]',
+  checkpoint: 'foreman checkpoint --task <slug> [--json] [file.json]',
+  dispatch: 'foreman dispatch --task <slug> [--json] <name> <id,id,...> "<text>"',
+  diagnose: 'foreman diagnose --task <slug> --argv <json-array> [--json]',
   resume: 'foreman resume --task <slug> [--json]',
   respawn: 'foreman respawn --task <slug> [--new-tab] [--effort low|medium|high|xhigh|max] [--auto] [--full] [--json] <name>=<kind>[:<model>]',
   help: 'foreman help',
@@ -38,7 +41,7 @@ export const usageOf = (name) => USAGE[name] ?? null;
 
 export const commandUsage = (name) => `Usage: ${USAGE[name]}\n`;
 
-function distance(a, b) {
+export function distance(a, b) {
   const row = Array.from({ length: b.length + 1 }, (_, j) => j);
   for (let i = 1; i <= a.length; i++) {
     let prev = row[0];

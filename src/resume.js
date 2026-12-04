@@ -14,14 +14,15 @@ const REPORT_LIMIT = 6000;
 export const resumeFile = (paths, slug) => path.join(paths.home ?? path.dirname(paths.runs), 'tasks', `${slug}.resume.md`);
 
 // Where the run stopped, as a step of the leader instructions.
-function nextStep(d) {
+function nextStep(d, approvals) {
   const reports = (name) => d.workers.find((w) => w.name === name)?.reports.map((r) => path.basename(r)) ?? [];
   const all = (file) => d.workers.length > 0 && d.workers.every((w) => reports(w.name).includes(file));
   switch (d.phase) {
     case 'landed': return 'The run branch is already merged into the user\'s branch: go to step 9.';
     case 'merged': return 'Work is collected on the run branch: check it (step 7), then ask the user (step 8).';
     case 'implement': return all('report.md') ? 'Every worker reported: go to step 7.' : 'Workers were implementing: wait for them (step 6, `foreman wait --phase implement`).';
-    default: return all('proposals.md')
+    default: if (approvals?.proposals.length) return 'Reconcile the saved approvals and receipts before dispatching or asking for remaining decisions.';
+      return all('proposals.md')
       ? 'Every worker wrote its proposals: show the user one list (step 5). If the user already approved items, ask which.'
       : 'Workers were investigating: wait for them (step 4, `foreman wait --phase investigate`).';
   }
@@ -70,8 +71,8 @@ export function resumeNotes(run, { paths, readFile, exists, agents = [], foreman
     '## How to continue',
     '',
     `1. Run \`${foremanCmd} status --task ${d.task} --json\` to see each worker's changes and reports now.`,
-    `2. A stopped worker can be restarted in its worktree with \`${foremanCmd} respawn --task ${d.task} <name>\` (add \`=<kind>[:<model>]\` to switch agents). It starts with no memory of its brief: send the brief again with \`${foremanCmd} prompt\`. A live worker keeps its context; just wait for it.`,
-    `3. ${nextStep(d)}`,
+    `2. A stopped worker can be restarted in its worktree with \`${foremanCmd} respawn --task ${d.task} <name>\` (add \`=<kind>[:<model>]\` to switch agents). It receives its saved brief when available; otherwise send it with \`${foremanCmd} prompt\`. A live worker keeps its context; just wait for it.`,
+    `3. ${nextStep(d, run.approvals)}`,
     '4. Tell the user in one or two sentences where the run stands before you go on.',
   );
   return `${out.join('\n')}\n`;
@@ -170,4 +171,21 @@ export async function respawnWorker({ run, herdr, spec, pane = null, newTab = fa
     error,
     warnings,
   };
+}
+
+export function workerHandoff(run, name) {
+  const brief = run.briefs?.[name];
+  const dispatch = run.approvals?.dispatches.findLast((d) => d.worker === name);
+  const stillApproved = dispatch?.proposals.every((id) => run.approvals.proposals.some((p) => p.id === id && p.decision === 'approved'));
+  const fromDispatch = (text) => run.approvals?.dispatches.some((d) => d.worker === name && d.text === text);
+  const background = fromDispatch(brief?.first) ? null : brief?.first;
+  const assignment = dispatch ? (stillApproved ? dispatch.text : null) : brief?.last;
+  const followup = dispatch && stillApproved && !fromDispatch(brief?.last) && brief?.last !== background ? brief?.last : null;
+  if (!background && !assignment) return null;
+  return [
+    background && background !== assignment ? 'Original brief for background:\n' + background : null,
+    assignment ? 'Current assignment:\n' + assignment : background,
+    followup ? 'Most recent follow-up:\n' + followup : null,
+    'Handoff: this is a restarted worker in the same worktree. Inspect git status, existing commits and .foreman reports before continuing. Preserve completed work and apply only the current assignment.',
+  ].filter(Boolean).join('\n\n');
 }

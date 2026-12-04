@@ -9,7 +9,7 @@ import { buildBrief } from './brief.js';
 import { waitForWorkers } from './wait.js';
 import { appendEntries, readEntries, computeStats } from './journal.js';
 import { spawnWorkers, SPEC_PATTERN } from './spawn.js';
-import { loadRun, listRuns } from './runs.js';
+import { loadRun, listRuns, needRun as findRun } from './runs.js';
 import { workerStatus, mergeWorkers, land, cleanup, findLeftovers } from './collect.js';
 import { startForeman } from './start.js';
 import { runSetup, formatSetup, shellHookState, setShellHook, formatShellHook } from './setup.js';
@@ -21,6 +21,7 @@ import { commandUsage, nearSubcommand, usageOf, START_USAGE } from './cli-usage.
 import { VERSION } from './version.js';
 import { describeConfig, formatConfig } from './configcmd.js';
 import { runWatch } from './watch.js';
+import { statusSeq } from './status.js';
 import { EXAMPLE } from './task.js';
 import { RUN_COMMANDS, runOps, runCommand } from './run-commands.js';
 import { setupSettings, prepareWorktrees, formatSetup as formatWorktreeSetup } from './worktree-setup.js';
@@ -30,30 +31,55 @@ import { runAsk } from './ask.js';
 import { ensureLauncher, runLauncher, stopLauncher, LAUNCHER_NAME } from './launcher.js';
 import { createInterface } from 'node:readline';
 
+// What a person reads first: how to start a task and look after runs.
+// The leader's subcommands are in `foreman help leader`.
 const HELP = `foreman: describe a task; a lead agent splits it across your coding agents in herdr or the Herdr app.
 
-Usage:
-  foreman "<task>"                     start a leader for the task in this git repository
-                                       point at files with @name, e.g. @src/login.js; links work too
-  foreman -f task.md                   same, with the task written in a file
-  ... | foreman                        same, with the task piped in on standard input
+Start a task (in your project's git folder):
+  foreman "<task>"                     start a leader for the task; point at files with @name,
+                                       e.g. @src/login.js; links work too
+  foreman -f task.md                   same, with the task written in a file (or piped in: ... | foreman)
   foreman -- <task words...>           same, when the task starts with a subcommand name
-  foreman --backend app|herdr ...      start in the Herdr app or in herdr (default: where you run it;
-                                       also FOREMAN_BACKEND)
+  new                                  ask for the task in this terminal (plain foreman does the same
+                                       once setup has run)
   foreman --leader <kind> --base <branch> "<task>"
-                                       this task only: lead with another agent (default: the config
-                                       leader), start the run from <branch> and land it there instead
-                                       of on the current branch (the Herdr app prompt has these as pills)
+                                       this task only: lead with another agent, start from <branch>
+                                       and land there instead of on the current branch
   foreman --auto-answer --include-uncommitted "<task>"
-                                       answer the leader's two usual questions in advance: workers get
-                                       --auto, and a copy of the changes not committed yet
-                                       (the Herdr app prompt has these as checkboxes)
-  foreman setup                        check herdr, git and your agents, add the herdr shortcut,
-                                       and say what to do next (also: foreman doctor, and plain
-                                       foreman until setup has run)
+                                       answer the leader's two usual questions in advance
+  foreman --backend app|herdr ...      start in the Herdr app or in herdr (default: where you run it)
 
-Subcommands (used by the leader; add --json for machine-readable output):
+Set up and check:
+  setup                                check herdr, git and your agents, add the shortcut, say what
+                                       to do next (doctor does the same)
   agents                               agents installed here: signed in? which models?
+  config                               the settings in use, and where foreman keeps its files
+
+Follow and finish runs:
+  runs                                 earlier and current runs: phase, branch, workers, cost
+  watch --task <slug>                  what each worker is doing, refreshed until all have finished
+  show --task <slug>                   one run: the task, workers, reports, tokens and estimated cost
+  diff --task <slug> [--stat] [<worker>]
+                                       what the run (or one worker) changed against its base
+  resume --task <slug>                 start a new leader that continues an interrupted run
+  cleanup [--all]                      list runs left behind; --all cleans them up
+
+Where to start: Ctrl+B then F in herdr, Ctrl+Shift+Y in the Herdr app, or foreman "<task>" in any terminal.
+From the Herdr phone app: open a terminal in your project and type foreman new.
+Examples:
+  foreman "fix the login page so it shows an error for a wrong password, see @src/login.js"
+  foreman -f task.md                   a longer task written in a file
+  foreman runs                         what ran, and what it cost
+
+Foreman never pushes and creates no pull request. It arms a push guard (a tripwire) on each worker worktree.
+All commands, including the ones the leader uses: foreman help leader. One command: foreman <command> --help.
+More: docs/troubleshooting.md, docs/faq.md and https://github.com/Kvmyk/herdr-foreman
+`;
+
+// Every subcommand: the ones the leader calls, and the rarer ones for you.
+const LEADER_HELP = `foreman: every subcommand (add --json for machine-readable output).
+
+The leader's subcommands:
   brief                                everything the leader needs to plan, as JSON
   spawn --task <slug> [--new-tab] [--effort low|medium|high|xhigh|max] [--full] [--auto] [--branch <type>/<name>] [--base <branch>] [--include-uncommitted] <name>=<kind>[:<model>]...
                                        open workers in their own worktrees and panes
@@ -67,30 +93,31 @@ Subcommands (used by the leader; add --json for machine-readable output):
   wait --task <slug> [--phase investigate|implement] [--only a,b] [--timeout ms]
                                        block until workers finish or one needs attention
   status --task <slug>                 what each worker changed and reported
-  watch --task <slug> [--interval seconds]
-                                       status, refreshed until you press Ctrl+C
   merge --task <slug> [--only a,b]     collect committed work on the run branch
   land --task <slug> [--title <summary>]
                                        merge the run branch into your current branch (or the run's --base)
   cleanup --task <slug> [--delete-branch]
                                        close worker panes, remove worktrees and worker branches
-  cleanup [--all]                      list runs left behind (open workers, worktrees); --all cleans them
   close-leader                         close the calling leader's pane (its last step)
   prompt --task <slug> <name> "<text>" send an agent a message
   read --task <slug> <name> [--lines n]
                                        print what an agent's pane shows (n lines of history too)
   keys --task <slug> <name> <key>...   press keys in an agent's pane: enter, esc, up, down, 1, ...
                                        (prompt, read and keys also take --backend app|herdr)
+  respawn --task <slug> <name>[=<kind>[:<model>]]
+                                       restart a worker that stopped, in its own worktree
   journal add <file.json>              record how each worker did
   journal stats                        results per category and agent
   knowledge show|refresh|stale         what foreman knows about agents: source, date, stale families;
                                        refresh fetches it now instead of at most daily
   knowledge validate <file>            check a knowledge file (exits 1 when it is invalid)
 
-Starting without a shortcut (for you):
-  new                                  ask for the task in this terminal: paste it and press Enter, or
-                                       type it and finish with an empty line (plain foreman does the
-                                       same once setup has run)
+For you:
+  agents                               agents installed here: signed in? which models?
+  setup                                check herdr, git and your agents, add the herdr shortcut
+  doctor                               the same checks as setup
+  config                               the settings in use, with defaults, and where foreman keeps its files
+  new                                  ask for the task in this terminal
   launcher [--ensure]                  a terminal that stays open and takes one task after another,
                                        with numbered settings; made for the Herdr phone app.
                                        --ensure opens one when config.json has "launcher": true
@@ -98,35 +125,27 @@ Starting without a shortcut (for you):
                                        phone app, or stop it (saved as "launcher" in config.json)
   shell-hook [on|off]                  Windows: whether your PowerShell profile tells the Herdr app
                                        about cd; on adds a few marked lines (backed up), off removes them
-
-Runs (for you):
   runs                                 earlier and current runs: phase, branch, workers, cost
   show --task <slug>                   one run: the task, workers, reports, tokens and estimated cost
+  watch --task <slug> [--interval seconds]
+                                       what each worker is doing, refreshed until all have finished
   diff --task <slug> [--stat] [<worker>]
                                        what the run (or one worker) changed against its base
+  checkpoint --task <slug> [file.json]  save or read proposals and decisions
+  dispatch --task <slug> <name> <ids> <text>  send approved work and track delivery
+  diagnose --task <slug> --argv <json-array>  check base, workers and merge prefixes
   resume --task <slug>                 start a new leader that continues an interrupted run
-  respawn --task <slug> <name>[=<kind>[:<model>]]
-                                       restart a worker that stopped, in its own worktree
-  config                               the settings in use, with defaults, and where foreman keeps its files
+  cleanup [--all]                      list runs left behind (open workers, worktrees); --all cleans them
   --version                            the installed version
 
-Where to start: Ctrl+B then F in herdr, Ctrl+Shift+Y in the Herdr app, or foreman "<task>" in any terminal.
-From the Herdr phone app: open a terminal in your project and type foreman new.
-Examples:
-  foreman "fix the login page so it shows an error for a wrong password, see @src/login.js"
-  foreman -f task.md                   a longer task written in a file
-  foreman agents                       which agents are installed and signed in
-  foreman cleanup --all                remove what an interrupted run left behind
-
-Foreman never pushes and creates no pull request. It arms a push guard (a tripwire) on each worker worktree.
-More: docs/troubleshooting.md, docs/faq.md and https://github.com/Kvmyk/herdr-foreman
+Starting a task: foreman --help.
 `;
 
 // Each subcommand: flags it accepts (true = takes a value), required flags,
 // and which positional arguments are valid.
 const COMMANDS = {
   agents: { flags: { '--json': false, '--quick': false }, positionals: (p) => p.length === 0 },
-  brief: { flags: { '--json': false }, positionals: (p) => p.length === 0 },
+  brief: { flags: { '--json': false, '--refresh': false }, positionals: (p) => p.length === 0 },
   spawn: { flags: { '--task': true, '--new-tab': false, '--effort': true, '--full': false, '--auto': false, '--include-uncommitted': false, '--branch': true, '--base': true, '--json': false }, required: ['--task'], positionals: (p) => p.length > 0 && p.every((s) => SPEC_PATTERN.test(s)) },
   wait: { flags: { '--task': true, '--phase': true, '--only': true, '--timeout': true, '--json': false }, required: ['--task'], positionals: (p) => p.length === 0 },
   status: { flags: { '--task': true, '--json': false }, required: ['--task'], positionals: (p) => p.length === 0 },
@@ -142,7 +161,7 @@ const COMMANDS = {
   knowledge: { flags: { '--json': false }, positionals: (p) => (['show', 'refresh', 'stale'].includes(p[0]) && p.length === 1) || (p[0] === 'validate' && p.length === 2) },
   watch: { flags: { '--task': true, '--interval': true }, required: ['--task'], positionals: (p) => p.length === 0 },
   config: { flags: { '--json': false }, positionals: (p) => p.length === 0 },
-  help: { flags: {}, positionals: (p) => p.length === 0 },
+  help: { flags: {}, positionals: (p) => p.length === 0 || (p.length === 1 && p[0] === 'leader') },
   setup: { flags: { '--json': false, '--quiet': false, '--postinstall': false }, positionals: (p) => p.length === 0 },
   doctor: { flags: { '--json': false }, positionals: (p) => p.length === 0 },
   // No words after them, so "new login page" and "launcher is slow" are still tasks.
@@ -209,12 +228,20 @@ export function route(argv) {
   const spec = COMMANDS[name];
   if (!spec || /\s/.test(name)) {
     const near = /\s/.test(name) ? null : nearSubcommand(name);
-    if (near && argv.slice(1).some((a) => a.startsWith('--'))) return { kind: 'usage', message: `foreman: unknown subcommand ${name}. Did you mean "foreman ${near}"?\nTo start a task that begins with "${name}", write: foreman -- ${argv.join(' ')}` };
+    // A typo of a subcommand, alone or with flags, is not a task: a leader
+    // started for "statsu" would cost a whole run.
+    if (near && (argv.length === 1 || argv.slice(1).some((a) => a.startsWith('--')))) {
+      return { kind: 'usage', message: `foreman: unknown subcommand ${name}. Did you mean "foreman ${near}"?\nUsage: ${usageOf(near)}\nTo start a task that begins with "${name}", write: foreman -- ${argv.join(' ')}` };
+    }
     return { kind: 'start', task: argv.join(' ') };
   }
   const parsed = parseFlags(argv.slice(1), spec);
   if (!parsed.error) return { kind: 'command', name, ...parsed };
-  if (argv.slice(1).some((a) => a.startsWith('--'))) return { kind: 'usage', message: `foreman ${name}: ${parsed.error}\nUsage: ${usageOf(name)}` };
+  // A subcommand alone ("foreman status") is missing its --task, not a one-word task.
+  if (argv.length === 1 || argv.slice(1).some((a) => a.startsWith('--'))) {
+    const asTask = argv.length === 1 ? `\nTo start a task named "${name}", write: foreman -- ${name}` : '';
+    return { kind: 'usage', message: `foreman ${name}: ${parsed.error}\nUsage: ${usageOf(name)}${asTask}` };
+  }
   return { kind: 'start', task: argv.join(' ') };
 }
 
@@ -226,11 +253,7 @@ function defaultOps(deps) {
   const backendOf = (run) => backend(run.backend ?? 'herdr');
   const git = () => createGit({ run: deps.run });
   const config = () => loadConfig({ paths: deps.paths, readFile: deps.readFile });
-  const needRun = (task) => {
-    const run = loadRun(task, { paths: deps.paths, readFile: deps.readFile });
-    if (!run) throw fail('NO_RUN', `no foreman run named "${task}"`);
-    return run;
-  };
+  const needRun = (task) => findRun(task, { paths: deps.paths, readFile: deps.readFile, readdir: deps.readdir });
   const agentBackend = (task, flag) => {
     if (flag) return backend(checkBackend(flag));
     return backend(loadRun(task, { paths: deps.paths, readFile: deps.readFile })?.backend ?? here());
@@ -301,15 +324,32 @@ function defaultOps(deps) {
         return null;
       }
     },
-    async brief() {
+    async brief({ refresh = false } = {}) {
       const cfg = config();
       const g = git();
-      const repo = await g.toplevel(deps.cwd);
-      const repoDirty = repo ? await g.isDirty(repo) : null;
-      const [agents, know] = await Promise.all([
-        inv(),
+      const now = deps.now();
+      const file = deps.paths.agentsCache && `${deps.paths.agentsCache}.brief`;
+      const saved = file && !refresh ? deps.readJson(file) : null;
+      const entries = Array.isArray(saved) ? saved.filter((entry) =>
+        Number.isFinite(entry?.at) && now >= entry.at && now - entry.at < 60000
+        && entry.agent?.status === 'ready' && Array.isArray(entry.agent.models)) : [];
+      const [agents, know, repoDirty] = await Promise.all([
+        inventory({
+          run: deps.run, which: deps.which, env: deps.env, readJson: deps.readJson, exists: deps.exists,
+          home: deps.homedir, exclude: cfg.excludeKinds, versions: false, timeoutMs: 4000,
+          cached: entries.map(({ agent }) => agent),
+        }),
         loadKnowledge({ paths: deps.paths, fetchImpl: deps.fetchImpl, readFile: deps.readFile, writeFile: deps.writeFile, now: deps.now(), knowledgeUrl: cfg.knowledgeUrl }),
+        g.toplevel(deps.cwd).then((repo) => repo ? g.isDirty(repo) : null),
       ]);
+      if (file) {
+        saveAgents({ writeFile: deps.writeFile, file: deps.paths.agentsCache }, agents);
+        const ready = agents.filter((agent) => agent.status === 'ready')
+          .map((agent) => entries.find((entry) => entry.agent === agent) ?? { at: now, agent });
+        try {
+          deps.writeFile(file, JSON.stringify(ready));
+        } catch { /* brief can still use the live results */ }
+      }
       return buildBrief({
         agents,
         knowledge: know.knowledge,
@@ -346,10 +386,12 @@ function defaultOps(deps) {
       const name = here();
       const cfg = config();
       const prepare = (workers) => prepareWorktrees({ repo, workers, settings: setupSettings({ config: cfg, repo, readFile: deps.readFile }) });
-      return spawnWorkers({
+      const result = await spawnWorkers({
         herdr: backend(name), git: g, paths: deps.paths, config: cfg, prepare, repo, task, specs, newTab, effort, full, auto, includeUncommitted, branch, baseBranch, run: deps.run, sleep: deps.sleep, now: deps.now, foremanCmd: deps.foremanCmd,
         pane: callerPane(name, deps.env), writeFile: deps.writeFile, readFile: deps.readFile, appendFile: deps.appendFile, mkdir: deps.mkdir,
       });
+      await runOps(deps).noteSpawn({ task, workers: result.workers, effort, config: cfg });
+      return result;
     },
     status: async ({ task }) => {
       const run = needRun(task);
@@ -392,11 +434,11 @@ function defaultOps(deps) {
     // run's backend, else where foreman runs now.
     // The worker's kind (from the run) picks how the prompt is made sure to be
     // submitted; submitted is false when it still sits in the agent's input.
-    async prompt({ task, backend: flag, name, text }) {
+    async prompt({ task, backend: flag, name, text, beforeSend, afterSend }) {
       const kind = loadRun(task, { paths: deps.paths, readFile: deps.readFile })?.workers?.find((w) => w.name === name)?.kind ?? null;
+      beforeSend?.();
       const res = await agentBackend(task, flag).agentPrompt(name, text, { kind });
-      // Remember when this worker was briefed: wait ignores reports older than that.
-      note(task, (r) => ({ briefedAt: { ...r.briefedAt, [name]: deps.now() } }));
+      runOps(deps).notePrompt({ task, name, text, submitted: res?.submitted === null ? null : res?.submitted !== false, afterSend });
       // null: the screen could not tell whether it went in.
       if (res?.submitted === false || res?.submitted === null) {
         const cmd = deps.foremanCmd ?? 'foreman';
@@ -459,20 +501,23 @@ export function launcherSetText(v, deps = {}) {
   return `The launcher is off (saved in ${file}).${stopped}${failed} To turn it on later, type: foreman launcher on`;
 }
 
-// A yes/no question on the terminal; no is the default. null when the input
-// ended or Ctrl+C was pressed: nothing was answered.
-export function confirm({ stdin, stdout, question }) {
+// A yes/no question on the terminal; no is the default (yes with defaultYes).
+// null when the input ended or Ctrl+C was pressed: nothing was answered.
+export function confirm({ stdin, stdout, question, defaultYes = false }) {
   return new Promise((resolve) => {
     const rl = createInterface({ input: stdin, output: stdout, terminal: Boolean(stdin.isTTY && stdout.isTTY) });
     let answered = null;
     rl.on('SIGINT', () => { stdout.write('\n'); rl.close(); });
     rl.on('close', () => resolve(answered));
     rl.question(question, (text) => {
-      answered = /^\s*y(es)?\s*$/i.test(text);
+      answered = defaultYes ? !/^\s*n(o)?\s*$/i.test(text) : /^\s*y(es)?\s*$/i.test(text);
       rl.close();
     });
   });
 }
+
+// One or two words: worth a question before a leader starts.
+export const isShortTask = (task) => String(task).trim().split(/\s+/).filter(Boolean).length <= 2;
 
 export async function main(argv, deps) {
   const { stdout, stderr } = deps;
@@ -480,7 +525,7 @@ export async function main(argv, deps) {
   let r = argv.length ? route(argv) : { kind: 'command', name: 'setup', flags: {}, positionals: [] };
   if (argv.length === 0 && deps.readStdin) {
     const piped = await deps.readStdin();
-    if (piped?.trim()) r = { kind: 'start', task: piped.trim() };
+    if (piped?.trim()) r = { kind: 'start', task: piped.trim(), piped: true };
   }
   // Once setup has run, plain `foreman` on a terminal asks for the task.
   if (argv.length === 0 && r.name === 'setup' && stdout.isTTY && (deps.stdin ?? process.stdin).isTTY && deps.exists?.(deps.paths?.setupState)) {
@@ -520,14 +565,36 @@ export async function main(argv, deps) {
         }
         if (!task) throw fail('USAGE', `The file ${r.file} is empty. Write what you want done in it, for example: ${EXAMPLE}`);
       }
+      // A task of one or two words typed at a terminal is more often a slip
+      // than a task; a leader run costs real money, so ask first. After "--"
+      // (the task prompt, or "foreman -- status") the words were meant.
+      const stdin = deps.stdin ?? process.stdin;
+      if (!r.file && !r.piped && !argv.includes('--') && isShortTask(task) && stdout.isTTY && stdin.isTTY) {
+        const answer = await (deps.confirm ?? confirm)({ stdin, stdout, question: `Start a leader for "${task.trim()}"? [Y/n] `, defaultYes: true });
+        if (!answer) {
+          stdout.write('Nothing started. Describe the task in a few more words, or see foreman --help.\n');
+          return 0;
+        }
+      }
+      // The desktop prompt's tab (--report-status, in a Herdr app terminal)
+      // shows how the start ended on every Herdr client: working, then done,
+      // or error with the reason.
+      const { reportStatus, ...prefs } = r.prefs ?? {};
+      const status = reportStatus && stdout.isTTY && deps.env?.HC_TERMINAL_ID
+        ? (state, msg) => stdout.write(statusSeq({ state, msg: String(msg).split(/\r?\n/)[0].slice(0, 200) }))
+        : () => {};
+      status('working', 'Starting the leader');
       const setup = await ops.ensureSetup?.();
       if (setup?.changes.length) stdout.write(`${formatSetup(setup, createUi({ env: deps.env, stream: stdout }))}
 `);
-      const res = await ops.start({ task, ...(r.backend ? { backend: r.backend } : {}), ...(r.prefs ? { prefs: r.prefs } : {}) });
+      const res = await ops.start({ task, ...(r.backend ? { backend: r.backend } : {}), ...(r.prefs ? { prefs } : {}) })
+        .catch((err) => { status('error', err.message); throw err; });
       if (!res.ok) {
         stderr.write(`${res.message}\n`);
+        status('error', res.message);
         return 1;
       }
+      status('done', `The leader is working on ${res.slug ?? 'the task'}`);
       // After a restart the launcher comes back with the first task started from anywhere.
       const opened = await ops.ensureLauncher?.();
       if (opened?.status === 'started') stdout.write(`${launcherText(opened, deps)}\n`);
@@ -537,7 +604,7 @@ export async function main(argv, deps) {
     const task = r.flags['--task'];
     switch (r.name) {
       case 'help':
-        stdout.write(HELP);
+        stdout.write(r.positionals[0] === 'leader' ? LEADER_HELP : HELP);
         return 0;
       case 'new':
         return await (deps.ask ?? runAsk)({ deps, main, stdin: deps.stdin ?? process.stdin });
@@ -597,7 +664,7 @@ export async function main(argv, deps) {
         print(await ops.inventory({ versions: !r.flags['--quick'] }), (v) => stdout.write(`${fmt.formatAgents(v, ui)}\n`));
         return 0;
       case 'brief':
-        print(await ops.brief(), forPerson((v) => stdout.write(`${fmt.formatBrief(v, ui)}\n`)));
+        print(await ops.brief({ refresh: r.flags['--refresh'] === true }), forPerson((v) => stdout.write(`${fmt.formatBrief(v, ui)}\n`)));
         return 0;
       case 'spawn': {
         const res = await ops.spawn({

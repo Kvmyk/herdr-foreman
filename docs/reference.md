@@ -1,6 +1,35 @@
 # Reference
 
-The details behind the [README](../README.md): every subcommand, the settings file, what setup changes, token use and how the agent knowledge is kept up to date.
+The details behind the [README](../README.md) (`foreman --help` shows the commands for people, `foreman help leader` every subcommand): every subcommand, the settings file, what setup changes, token use and how the agent knowledge is kept up to date.
+
+## Contents
+
+- [Supported agents](#supported-agents)
+- [Subcommands](#subcommands)
+- [Files](#files)
+- [Settings (config.json)](#settings-configjson)
+- [Advanced install](#advanced-install-as-a-command-or-set-up-by-hand)
+- [Herdr app: prompt details and what setup changes](#herdr-app-prompt-details-and-what-setup-changes)
+- [Token use](#token-use)
+- [Keeping the knowledge up to date](#keeping-the-knowledge-up-to-date)
+
+## Supported agents
+
+What foreman knows per agent kind (`src/inventory/kinds.js`). An agent must be installed; one that is not ready is left out, with the reason. Auto-mode flags and their risks are in [Safety](../README.md#safety).
+
+| Kind | Ready when | Model choice | `--effort` | Auto mode |
+|---|---|---|---|---|
+| `claude` | `claude auth status` says signed in | `--model` (opus, sonnet, haiku listed) | yes | yes |
+| `codex` ¹ | `codex login status` succeeds and the saved login has not long expired | `-m` (list read from codex's model cache) | no | yes, differs on Windows |
+| `agy` | `agy models` lists models | `--model` | yes; with a model given, the effort comes from the model id | yes |
+| `opencode` | `opencode models` lists models | `--model` | no | yes |
+| `pi` | `pi --list-models` lists models | `--model` | no | never asks |
+| `gemini` ² | `GEMINI_API_KEY`, `GOOGLE_API_KEY` or `GOOGLE_GENAI_USE_VERTEXAI` is set (personal Gemini CLI access ended on 2026-06-18) | `-m` (no list) | no | yes |
+
+¹ Marked as not verified in `kinds.js`.
+² The auto-mode flag is taken from Gemini's documentation.
+
+Other kinds herdr can start (`cursor`, `devin`, `cline`, `omp`, `mastracode`, `copilot`, `kimi`, `kiro`, `droid`, `amp`, `grok`, `hermes`, `kilo`, `qodercli`, `qwen`, `letta`, `maki`, `muse`) show as `unknown` when installed: foreman has no sign-in check, model flag or auto mode for them.
 
 ## Subcommands
 
@@ -11,7 +40,7 @@ The details behind the [README](../README.md): every subcommand, the settings fi
 | `foreman spawn --task <slug> [--new-tab] [--effort <level>] [--full] [--auto] [--branch <type>/<name>] [--base <branch>] [--include-uncommitted] <name>=<kind>[:<model>]...` | Open workers in worktrees and panes. `--branch` (required on a task's first spawn) names the run, e.g. `feat/auto-accept-workers`; `--base` starts the run from that local branch instead of HEAD (recorded in the run; `land` merges into it; uncommitted changes belong to the checked-out branch, so `--include-uncommitted` only works when the base is the checked-out branch); `--auto` starts workers in their auto-approve mode (the choice is kept for the task, so later spawns and `respawn` use it too); `--include-uncommitted` starts workers from a copy that also holds your uncommitted changes. `--effort low\|medium\|high\|xhigh\|max` (claude, agy); `--full` keeps MCP servers and all tools for claude workers |
 | `foreman wait --task <slug> [--phase investigate\|implement] [--only a,b] [--timeout ms]` | Block until every worker finished (its report written) or one needs attention; returns within 9 minutes |
 | `foreman status --task <slug> [--json]` | Changes, commits and reports per worker |
-| `foreman watch --task <slug> [--interval seconds]` | `status`, refreshed until you press Ctrl+C |
+| `foreman watch --task <slug> [--interval seconds]` | `status`, refreshed until every worker has finished or you press Ctrl+C; a header shows the task, how many workers have finished, the run's age and the time of the last refresh, and a bell rings at the end |
 | `foreman merge --task <slug> [--only a,b] [--json]` | Collect committed work on the run branch |
 | `foreman land --task <slug> [--title <summary>]` | Merge the run branch into your current branch as `Merge <type>/<name>: <summary>` (refuses with uncommitted changes). When the run has a `--base` branch that is not checked out, `land` updates that branch in a temporary worktree and leaves your checkout alone; it refuses on a conflict and changes nothing |
 | `foreman cleanup --task <slug> [--delete-branch]` | Close worker panes, remove worktrees and worker branches |
@@ -42,12 +71,36 @@ Everything lives in `~/.herdr-foreman/` (set `FOREMAN_HOME` to move it):
 
 | Path | Contents |
 |---|---|
-| `config.json` | Optional: `leader`, `maxWorkers` (default 6), `startTimeoutMs`, `waitTimeoutMs` (default 540000; use 240000 with an API key, whose cache lasts 5 minutes), `lean` (default true), `leaderArgs` (extra leader flags, e.g. `["--effort", "high"]`), `knowledgeUrl` (default: `knowledge/agents.json` on GitHub; `false` turns it off), `excludeKinds`, `autoSetup` (default true; false stops foreman adding or restoring its herdr and Herdr app shortcuts), `worktreeSetup` (a command run in each new worker worktree, e.g. `"npm ci"`), `copyFiles` (globs of untracked files such as `.env*` copied into each worktree), `notifyCommand` (off by default: an argv array run, without a shell, when `foreman wait` returns attention or done, with `{title}` and `{body}` filled in; failures are ignored; e.g. `["curl", "-s", "-H", "Title: {title}", "-d", "{body}", "https://ntfy.sh/my-topic"]`), `launcher` (default false; true keeps a terminal titled `foreman: new task` for starting tasks from the phone, started by `foreman setup` or `foreman launcher --ensure`; set by the answer to `foreman setup`'s one-time question, by `foreman launcher on|off` or by the desktop prompt's Phone launcher switch), `layout` (`"auto"`, the default, and `"tabs"`, each worker in its own tab, chosen automatically on narrow terminals; also `"stack"`: the leader keeps about 40% on the left and up to 4 workers are stacked on the right, more go to a new tab; `"grid"`: the earlier equal columns of up to 3 workers). A `.foreman.json` at the root of a repository can set `worktreeSetup` and `copyFiles` for that repository; it runs commands, so check it in repositories you did not write |
+| `config.json` | Optional settings, see [Settings](#settings-configjson) |
 | `knowledge.override.json` | Optional: your corrections to the knowledge file, deep-merged; families by `id` |
 | `knowledge-cache.json`, `models-dev-cache.json` | The knowledge file and models.dev facts, fetched at most once a day |
 | `journal.jsonl` | Your results |
 | `worktrees/` | Worker worktrees, outside your repository |
 | `runs/` | One record per task, plus worker reports |
+
+## Settings (config.json)
+
+`~/.herdr-foreman/config.json` is optional; set only what you want to change. `foreman config` shows the values in use.
+
+| Key | Default | Effect | Example |
+|---|---|---|---|
+| `leader` | `"claude"` | Agent that leads a run | `"codex"` |
+| `leaderArgs` | `[]` | Extra flags for the leader | `["--effort", "high"]` |
+| `maxWorkers` | `6` | Most workers per spawn | `3` |
+| `excludeKinds` | `[]` | Agent kinds never used | `["opencode"]` |
+| `startTimeoutMs` | `90000` | How long to wait for an agent to start | `180000` |
+| `waitTimeoutMs` | `540000` | Longest single `foreman wait`; with an API key, whose cache lasts 5 minutes, use 240000 | `240000` |
+| `lean` | `true` | Start claude without MCP servers and unused tools | `false` |
+| `layout` | `"auto"` | Worker panes. `"auto"`: stacked, or tabs on narrow terminals. `"stack"`: leader keeps about 40% on the left, up to 4 workers stacked on the right, more go to a new tab. `"grid"`: equal columns of up to 3. `"tabs"`: a tab per worker | `"tabs"` |
+| `worktreeSetup` | `null` | Command run in each new worker worktree | `"npm ci"` |
+| `worktreeSetupTimeoutMs` | `600000` | Time limit for that command | `900000` |
+| `copyFiles` | `[]` | Globs of untracked files copied into each worktree | `[".env*"]` |
+| `notifyCommand` | `null` | argv array run without a shell when `foreman wait` returns attention or done; `{title}` and `{body}` are filled in; failures are ignored | `["curl", "-s", "-H", "Title: {title}", "-d", "{body}", "https://ntfy.sh/my-topic"]` |
+| `knowledgeUrl` | `knowledge/agents.json` on GitHub | Where newer agent knowledge is fetched from; `false` turns it off | `false` |
+| `autoSetup` | `true` | `false` stops foreman adding or restoring its herdr and Herdr app shortcuts | `false` |
+| `launcher` | `false` | Keep a terminal titled `foreman: new task` for starting tasks from the phone, opened by `foreman setup` or `foreman launcher --ensure`; also set by setup's one-time question, `foreman launcher on\|off` or the desktop prompt's Phone launcher switch | `true` |
+
+A `.foreman.json` at the root of a repository can set `worktreeSetup` and `copyFiles` for that repository. It runs commands, so check it in repositories you did not write.
 
 ## Advanced: install as a command, or set up by hand
 
@@ -76,7 +129,7 @@ It never replaces a key you bound yourself to `herdr-foreman.start`. herdr runs 
 - **Desktop prompt, below the box:** your last tasks (click one to reuse it) and two options, "Workers answer permission questions automatically" and "Include uncommitted changes". They answer in advance what the leader would otherwise ask you (they pass `--auto-answer` and `--include-uncommitted` to foreman); click anywhere on a row, or press Space or Enter on it, to switch it.
 - **Desktop prompt, the two pills at the top:** click `leader` to pick another ready agent for this task, and `branch` to pick the branch the run starts from and lands on. They pass `--leader <kind>` and `--base <branch>`; without a choice foreman uses the `leader` of `config.json` and your current branch.
 - **Terminal prompt:** it shows the same four settings in one line. Before you type the task, change them with a command on a line of its own: `/leader <kind>`, `/branch <name>`, `/auto` and `/uncommitted` (the last two switch on and off); the settings line is printed again after each change.
-- **Desktop prompt, problems:** if the folder is not a git repository, there is no terminal to take the folder from, or foreman moved, the prompt says so in red and Start stays dimmed. A toast says "Started: ..." when the leader tab opens.
+- **Desktop prompt, problems:** if the folder is not a git repository, there is no terminal to take the folder from, or foreman moved, the prompt says so in red and Start stays dimmed. A toast says "Starting: ..." when the foreman tab opens; the tab then reports how the start ended (done, or error with the reason) on every Herdr client.
 
 What setup changes, checked first and never forced:
 
@@ -105,3 +158,9 @@ Every turn an agent takes re-sends its whole conversation, so foreman cuts turns
 - **Between releases:** `knowledgeUrl` defaults to `https://raw.githubusercontent.com/Kvmyk/herdr-foreman/main/knowledge/agents.json`. Foreman fetches it at most once a day into `~/.herdr-foreman/knowledge-cache.json` and uses it only when it is valid and newer than the copy installed with foreman. Set `"knowledgeUrl": false` to use only the installed copy, or point it at your own file.
 - **Your corrections:** `~/.herdr-foreman/knowledge.override.json` is merged on top. Families merge by `id`, so `{"families": [{"id": "grok", "tendencies": ["fine for docs"]}]}` changes one family and keeps the rest; `rules` are added to the existing ones. An override that does not parse or makes the knowledge invalid is ignored with a warning.
 - **Checking:** `foreman knowledge show` says where the knowledge came from and how old it is, `foreman knowledge stale` lists families whose newest fact is older than 90 days (or has no date), and `foreman knowledge refresh` fetches the knowledge file and models.dev now. `foreman brief` warns when the knowledge is older than 30 days or has stale families.
+
+### Approval checkpoints and diagnostic checks
+
+- `foreman checkpoint --task <slug> [file.json]` reads or updates the run's ledger. Register proposals with `{"proposals":[{"worker":"w1","text":"Describe the proposed change"}]}` and use the returned IDs in `{"decisions":[{"id":"<id>","decision":"approved"}]}`. The other decision is `rejected`. Re-registering identical text for the same worker returns the same ID. Revised text gets a new ID.
+- `foreman dispatch --task <slug> w1 <id,id,...> "<brief>"` records a pending receipt before sending approved work. If delivery is pending or uncertain, inspect the pane before retrying. Record the observed result with `{"receipts":[{"id":"<receipt>","status":"submitted"}]}` or use `unsubmitted`.
+- `foreman diagnose --task <slug> --argv '["npm","test"]' [--json]` runs the specified command in fresh detached worktrees at the base, each worker branch tip with commits, and cumulative merges in run order. It reports the first failure and returns 1 when a check or prefix merge fails. Include any required setup in the command. The timeout uses `worktreeSetupTimeoutMs`.

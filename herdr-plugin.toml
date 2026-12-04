@@ -2,7 +2,7 @@ id = "herdr-foreman"
 name = "foreman"
 version = "0.15.0"
 min_herdr_version = "0.9.5"
-description = "Describe a task; a lead agent splits it across your coding agents in panes and git worktrees"
+description = "Split one task across Claude Code, Codex and other coding agents, each in its own git worktree and herdr pane; nothing lands on your branch without your OK."
 platforms = ["linux", "macos", "windows"]
 
 # Right after install: bind prefix+f (or the first free fallback) to the
