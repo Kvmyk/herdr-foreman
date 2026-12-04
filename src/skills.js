@@ -10,6 +10,7 @@ import { isSettingCommand } from './start-settings.js';
 const SOURCES = [
   { dir: '.claude/skills', kind: 'skill', agent: 'claude', layout: 'skill', scopes: ['project', 'user'] },
   { dir: '.claude/commands', kind: 'command', agent: 'claude', layout: 'command', scopes: ['project', 'user'] },
+  { dir: '.codex/skills', kind: 'skill', agent: 'codex', layout: 'skill', scopes: ['user'] },
   { dir: '.codex/prompts', kind: 'command', agent: 'codex', layout: 'flat', scopes: ['project', 'user'] },
   { dir: '.agents/skills', kind: 'skill', agent: 'agents', layout: 'skill', scopes: ['project', 'user'] },
   { dir: '.opencode/command', kind: 'command', agent: 'opencode', layout: 'flat', scopes: ['project'] },
@@ -101,8 +102,9 @@ const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.agent <
 // git root (or null); home: the user's home folder. Project ones come first,
 // then the user's, each sorted by name; a name+agent seen in the project
 // hides the user's one, and the nearer folder (cwd) wins over the repo root.
+// env.CODEX_HOME overrides the user's .codex directory.
 // deps: readdir (names), readFile (text), exists. Never throws.
-export function listSkills({ cwd, repo = null, home = null, readdir, readFile, exists }) {
+export function listSkills({ cwd, repo = null, home = null, env = {}, readdir, readFile, exists }) {
   const projectRoots = [...new Set([cwd, repo].filter(Boolean).map((p) => path.resolve(p)))];
   const homeRoot = home ? path.resolve(home) : null;
   const seen = new Set();
@@ -123,15 +125,19 @@ export function listSkills({ cwd, repo = null, home = null, readdir, readFile, e
     const name = source.layout === 'skill' && data.name && SKILL_NAME.test(data.name) ? data.name : entry.name;
     found[scope].push({ name, kind: source.kind, agent: source.agent, scope, description: describe(text), path: path.resolve(entry.file) });
   };
-  const roots = [...projectRoots.map((r) => ['project', r]), ...(homeRoot ? [['user', homeRoot]] : [])];
-  for (const [scope, root] of roots) {
-    // A project in the home folder itself: its folders are the user's.
-    const as = scope === 'project' && root === homeRoot ? 'user' : scope;
+  const search = (scope, root) => {
     for (const source of SOURCES) {
-      if (!source.scopes.includes(as)) continue;
-      for (const entry of scan(source, root, { readdir, exists })) add(as, source, entry);
+      if (!source.scopes.includes(scope)) continue;
+      const codexHome = scope === 'user' && source.agent === 'codex' && env.CODEX_HOME;
+      const base = codexHome || root;
+      if (!base) continue;
+      const location = codexHome ? { ...source, dir: source.dir.slice('.codex/'.length) } : source;
+      for (const entry of scan(location, base, { readdir, exists })) add(scope, source, entry);
     }
-  }
+  };
+  // A project in the home folder itself: its folders are the user's.
+  for (const root of projectRoots) if (root !== homeRoot) search('project', root);
+  search('user', homeRoot);
   return [...found.project.sort(byName), ...found.user.sort(byName)];
 }
 
@@ -175,7 +181,7 @@ export const skillRefText = (s) => `${s.name} (${s.agent} ${s.kind}, ${s.path})`
 // The table of `foreman skills` for a person.
 export function formatSkills(skills, ui = null) {
   if (!skills.length) {
-    return 'No skills or commands found. foreman looks in .claude/skills, .claude/commands, .codex/prompts, .agents/skills and .opencode/command(s) of the project and of your home folder.';
+    return 'No skills or commands found in the project or user folders. Codex user skills are read from ~/.codex/skills or $CODEX_HOME/skills.';
   }
   const dim = (s) => (ui ? ui.dim(s) : s);
   const bold = (s) => (ui ? ui.bold(s) : s);
@@ -186,7 +192,7 @@ export function formatSkills(skills, ui = null) {
   for (const scope of ['project', 'user']) {
     const group = skills.filter((s) => s.scope === scope);
     if (!group.length) continue;
-    lines.push(bold(scope === 'project' ? 'Project' : 'Yours (home folder)'));
+    lines.push(bold(scope === 'project' ? 'Project' : 'Yours'));
     for (const s of group) lines.push(`  ${`/${s.name}`.padEnd(w + 1)}  ${dim(tag(s).padEnd(tw))}  ${s.description}`);
   }
   lines.push(dim('Use one in a task as /name; Tab completes it in foreman new.'));
