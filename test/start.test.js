@@ -633,3 +633,28 @@ test('handOver: ready sends once; not ready and no trust question gives the comm
   const unsure = await handOver({ ...base, herdr: { ...herdr, agentPrompt: async () => ({ submitted: false }) }, started: { ok: true }, backendFlag: ' --backend app' });
   assert.match(unsure.text, /may not have been submitted.*foreman keys --task s --backend app lead enter/);
 });
+
+test('prompt names the skills and commands the user asked for, with agent, kind and path', () => {
+  const p = buildLeaderPrompt({
+    task: 'use /review', slug: 's', instructionsPath: '/i',
+    skills: [{ name: 'review', agent: 'claude', kind: 'skill', path: '/r/.claude/skills/review/SKILL.md' }, { name: 'plan', agent: 'codex', kind: 'command', path: '/r/.codex/prompts/plan.md' }],
+  });
+  assert.match(p, /Skills\/commands the user asked for \(tell workers to use them\): review \(claude skill, \/r\/\.claude\/skills\/review\/SKILL\.md\), plan \(codex command, \/r\/\.codex\/prompts\/plan\.md\)\./);
+  assert.doesNotMatch(buildLeaderPrompt({ task: 't', slug: 's', instructionsPath: '/i' }), /Skills\/commands/);
+});
+
+test('/name of a project skill in the task reaches the leader; other slashes do not', async () => {
+  const { deps, log } = fakes();
+  const skill = path.join(repo, '.claude', 'skills', 'review', 'SKILL.md');
+  const dirs = { [path.join(repo, '.claude', 'skills')]: ['review'] };
+  const r = await startForeman({
+    ...deps,
+    exists: (p) => p === skill,
+    readdir: (d) => { if (d in dirs) return dirs[d]; throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); },
+    readFile: (f) => { if (f === skill) return '---\ndescription: Review code\n---\n'; throw new Error('ENOENT'); },
+    task: 'fix the login with /review, not /usr/bin',
+  });
+  assert.equal(r.ok, true);
+  const text = log.find(([k]) => k === 'prompt')[1].text;
+  assert.ok(text.includes(`Skills/commands the user asked for (tell workers to use them): review (claude skill, ${skill}).`));
+});

@@ -6,6 +6,12 @@ Convention: each release section starts with a highlight of 1-2 lines saying wha
 
 ## [Unreleased]
 
+### Added
+
+- Point a task at skills and agent commands with `/name`: foreman finds them in the project's and your own `.claude/skills`, `.claude/commands`, `.codex/prompts`, `.agents/skills` and opencode command folders, and the leader passes each one, with its path, on to the workers.
+- `foreman skills [--cwd <dir>] [--json]` lists them.
+- In `foreman new`, Tab completes `/name` and `@path`, `/skills` lists the available ones, and the summary shows the skills the task uses.
+
 ## [0.15.0] - 2026-11-19
 
 ### Changed

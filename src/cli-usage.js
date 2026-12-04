@@ -24,6 +24,7 @@ const USAGE = {
   launcher: 'foreman launcher [--ensure] [--json], or foreman launcher on|off [--json]',
   'shell-hook': 'foreman shell-hook [on|off] [--json]',
   runs: 'foreman runs [--json]',
+  skills: 'foreman skills [--cwd <dir>] [--json]',
   show: 'foreman show --task <slug> [--json]',
   diff: 'foreman diff --task <slug> [--stat] [--json] [<worker>]',
   checkpoint: 'foreman checkpoint --task <slug> [--json] [file.json]',

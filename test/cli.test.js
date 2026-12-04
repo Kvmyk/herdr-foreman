@@ -837,3 +837,34 @@ test('--report-status: in a Herdr app terminal the start reports working, then d
   assert.ok(!(await go({}, { env: {} })).h.out().includes('7501'));
   assert.ok(!(await go({}, { argv: ['--', 'fix', 'it'] })).h.out().includes('7501'));
 });
+
+test('skills --json prints the list in the shared shape; empty is fine too', async () => {
+  const skill = { name: 'review', kind: 'skill', agent: 'claude', scope: 'project', description: 'Review code', path: '/code/shop/.claude/skills/review/SKILL.md' };
+  const seen = [];
+  const h = harness({ skills: async (o) => { seen.push(o.cwd); return [skill]; } });
+  assert.equal(await main(['skills', '--cwd', '/x', '--json'], h.deps), 0);
+  assert.deepEqual(JSON.parse(h.out()), { skills: [skill] });
+  assert.deepEqual(seen, ['/x']);
+  const empty = harness({ skills: async () => [] });
+  assert.equal(await main(['skills'], empty.deps), 0);
+  assert.match(empty.out(), /No skills or commands found/);
+  assert.equal(route(['skills', 'are', 'broken']).kind, 'start');
+  assert.match(usageOf('skills'), /--cwd <dir>/);
+});
+
+test('skills reads the real folders of the project and the home folder', async () => {
+  const repo = path.resolve('/code/shop');
+  const file = path.join(repo, '.codex', 'prompts', 'plan.md');
+  const h = harness({}, {
+    files: { [file]: '---\ndescription: Plan the work\n---\n' },
+    deps: {
+      homedir: path.resolve('/home/k'),
+      run: fakeRun([[/rev-parse --show-toplevel/, { stdout: `${repo}\n` }]]),
+      readdir: (d) => { if (path.resolve(d) === path.dirname(file)) return ['plan.md']; throw new Error('ENOENT'); },
+      exists: () => false,
+    },
+  });
+  delete h.deps.ops.skills;
+  assert.equal(await main(['skills', '--json'], h.deps), 0);
+  assert.deepEqual(JSON.parse(h.out()).skills, [{ name: 'plan', kind: 'command', agent: 'codex', scope: 'project', description: 'Plan the work', path: file }]);
+});

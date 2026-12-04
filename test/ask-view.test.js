@@ -88,3 +88,13 @@ test('the editor hint is left out when the editor would open a window on the com
   assert.ok(!none.includes('e + Enter') && !none.includes('editor'));
   for (const k of ['Enter ×2', 'Paste, Enter', 'Ctrl+D', '@file', '/leader <kind>']) assert.ok(none.includes(k), k);
 });
+
+test('summary lists the skills the task refers to; /skills prints them', async () => {
+  const { skillLines } = await import('../src/ask-view.js');
+  const s = { name: 'review', agent: 'claude', kind: 'skill', scope: 'project', description: 'Review code' };
+  const text = summary(plain, { task: 'use /review', cwd: path.resolve('/c'), exists: () => false, skills: [s] });
+  assert.match(text, /skills \/review \(claude skill\)/);
+  assert.doesNotMatch(summary(plain, { task: 'x', cwd: '/c', exists: () => false }), /skills/);
+  assert.match(skillLines(plain, [s, { ...s, name: 'mine', scope: 'user' }], 80), /\/review +claude skill {2}Review code\n.*\/mine +claude skill · yours/);
+  assert.match(skillLines(plain, []), /No skills or commands found/);
+});
