@@ -1,6 +1,6 @@
 id = "herdr-foreman"
 name = "foreman"
-version = "0.15.0"
+version = "0.16.0"
 min_herdr_version = "0.9.5"
 description = "Split one task across Claude Code, Codex and other coding agents, each in its own git worktree and herdr pane; nothing lands on your branch without your OK."
 platforms = ["linux", "macos", "windows"]

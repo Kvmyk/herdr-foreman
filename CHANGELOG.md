@@ -6,11 +6,40 @@ Convention: each release section starts with a highlight of 1-2 lines saying wha
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-04
+
+Point a task at your skills and agent commands with `/name`, and the leader keeps approvals, deliveries and failing checks on record, so an interrupted run picks up where it stopped.
+
 ### Added
 
-- Point a task at skills and agent commands with `/name`: foreman finds them in the project's and your own `.claude/skills`, `.claude/commands`, `.codex/prompts`, `.agents/skills` and opencode command folders, and the leader passes each one, with its path, on to the workers.
+- Point a task at skills and agent commands with `/name`: foreman finds them in the project and your home folder for Claude Code, Codex, Gemini CLI, Pi, Copilot CLI, Hermes Agent, OpenCode and shared `.agents/skills`, and the leader passes each one, with its path, on to the workers.
 - `foreman skills [--cwd <dir>] [--json]` lists them.
-- In `foreman new`, Tab completes `/name` and `@path`, `/skills` lists the available ones, and the summary shows the skills the task uses.
+- In `foreman new`, Tab completes `/name` and `@path`, `/skills` lists the available ones, and the summary shows the skills the task uses; the desktop prompt suggests them as you type `/`.
+- `foreman checkpoint` keeps the proposals, your decisions and delivery receipts of a run, so `foreman resume` continues with what was already approved.
+- `foreman dispatch` sends a worker only the items approved for it and records whether the brief arrived.
+- `foreman diagnose --task <slug> --argv <json-array>` runs a check at the base, at each worker's commits and at each merge step, and names the first one that fails.
+- `budgetUsd` in `config.json` warns when the estimated cost of workers on metered API keys goes over it; subscription workers show `subscription` instead of a price.
+- `foreman brief --refresh` checks the agents again; otherwise agents checked in the last minute are reused, so a brief is faster.
+- For a concrete task of one or two parts, the leader skips the investigation round and you approve once, at the end; plans show a rough cost per worker.
+- Recipes in `.foreman-recipes/` (in the repo) or `recipes/` (beside `config.json`) seed the plan for tasks you run often.
+- `CONTRIBUTING.md`, `SECURITY.md`, issue and pull request templates, and a quickstart, safety notes, a comparison and a FAQ in the README.
+
+### Changed
+
+- `foreman watch` starts each refresh with the task, how many workers have finished, the run's age and the time; at the end it says so and rings the bell.
+- The desktop prompt says "Starting: ..." and the foreman tab reports whether the start worked or why it failed.
+- After a start, foreman says in plain words where the leader works and what to run next; when the leader agent is missing, it lists the installed agents that can lead and the command to use one.
+- `foreman --help` is a short page; every subcommand is in `foreman help leader`.
+- The leader's approval list stops at about 12 items and takes short answers: `all`, `high`, `none` or numbers such as `1 3 5`.
+- `foreman journal stats` shows effort and task size next to the model and an uncertainty column.
+
+### Fixed
+
+- A typo of a subcommand (`foreman statsu`) or a subcommand without `--task` is a usage error with a suggestion instead of a paid leader run; a task of one or two words asks before starting a leader.
+- An unknown `--task` names the closest run.
+- If sending the task to the leader fails after its pane opened, foreman prints the command to send it by hand instead of failing the start.
+- A worker that fails to launch, or an agent whose check hangs, no longer stops the whole spawn or brief.
+- Codex skills in `~/.codex/skills` and under `CODEX_HOME` are found.
 
 ## [0.15.0] - 2026-11-19
 
@@ -302,7 +331,8 @@ First public release.
 - Lower token use: `foreman wait` instead of polling, lean Claude starts, effort per worker and compact JSON.
 - Logo, banners, demo video, GIF and LinkedIn cut, with the scripts that make them.
 
-[Unreleased]: https://github.com/Kvmyk/herdr-foreman/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/Kvmyk/herdr-foreman/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/Kvmyk/herdr-foreman/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/Kvmyk/herdr-foreman/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/Kvmyk/herdr-foreman/compare/v0.13.3...v0.14.0
 [0.13.3]: https://github.com/Kvmyk/herdr-foreman/compare/v0.13.2...v0.13.3
