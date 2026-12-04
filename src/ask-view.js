@@ -88,7 +88,7 @@ export const marker = (ui) => `${INDENT}${ui.cyan(ui.bold('❯'))} `;
 
 // What /skills prints in the prompt: one line per skill, or how to add one.
 export function skillLines(ui, skills, columns = 80) {
-  if (!skills.length) return `${INDENT}${ui.dim(fit('No skills or commands found in .claude, .codex, .agents or .opencode here or in your home folder.', columns - 4))}\n`;
+  if (!skills.length) return `${INDENT}${ui.dim(fit('No skills or commands found in the project or user folders.', columns - 4))}\n`;
   const w = Math.min(24, Math.max(...skills.map((s) => s.name.length + 1)));
   return `${skills.map((s) => {
     const head = `/${s.name}`.padEnd(w + 1);

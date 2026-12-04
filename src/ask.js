@@ -91,7 +91,7 @@ export async function runAsk({ deps, main, cwd = deps.cwd, stdin = process.stdin
     if (skills) return skills;
     try {
       skills = deps.readdir && deps.readFile ? listSkills({
-        cwd, repo: repoRoot(spawnSync, cwd), home: deps.homedir, readdir: deps.readdir, readFile: deps.readFile, exists: deps.exists,
+        cwd, repo: repoRoot(spawnSync, cwd), home: deps.homedir, env, readdir: deps.readdir, readFile: deps.readFile, exists: deps.exists,
       }) : [];
     } catch {
       skills = [];

@@ -66,6 +66,8 @@ Other kinds herdr can start (`cursor`, `devin`, `cline`, `omp`, `mastracode`, `c
 
 In a task, `/name` (at the start or after a space) that matches a listed skill or command is passed to the leader with its agent, kind and path, and the leader tells workers to use it; other slashes are plain text, and `/leader`, `/branch`, `/auto` and `/uncommitted` on a line of their own stay settings. In `foreman new`, Tab completes `/name` and `@path`, and `/skills` on a line of its own lists what is available.
 
+Foreman reads user Codex skills from `~/.codex/skills/<name>/SKILL.md`. When `CODEX_HOME` is set, Foreman reads user Codex skills and prompts from its `skills` and `prompts` subdirectories.
+
 A task that starts with a subcommand name still starts a leader (`foreman status page is broken` is a task). `foreman -- <words>` forces it.
 
 ## Files

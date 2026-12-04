@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { main, route, confirm } from '../src/cli.js';
 import { fakeRun } from './helpers.js';
 import { usageOf, START_USAGE } from '../src/cli-usage.js';
+import { matchingSkills } from '../app/foreman/folder.js';
 
 function harness(ops = {}, extra = {}) {
   let out = '';
@@ -855,16 +856,25 @@ test('skills --json prints the list in the shared shape; empty is fine too', asy
 test('skills reads the real folders of the project and the home folder', async () => {
   const repo = path.resolve('/code/shop');
   const file = path.join(repo, '.codex', 'prompts', 'plan.md');
+  const codexHome = path.resolve('/custom/codex');
+  const skill = path.join(codexHome, 'skills', 'review', 'SKILL.md');
+  const dirs = { [path.dirname(file)]: ['plan.md'], [path.join(codexHome, 'skills')]: ['review'] };
   const h = harness({}, {
-    files: { [file]: '---\ndescription: Plan the work\n---\n' },
+    files: { [file]: '---\ndescription: Plan the work\n---\n', [skill]: 'Review code' },
     deps: {
+      env: { CODEX_HOME: codexHome },
       homedir: path.resolve('/home/k'),
       run: fakeRun([[/rev-parse --show-toplevel/, { stdout: `${repo}\n` }]]),
-      readdir: (d) => { if (path.resolve(d) === path.dirname(file)) return ['plan.md']; throw new Error('ENOENT'); },
-      exists: () => false,
+      readdir: (d) => dirs[d] ?? [],
+      exists: (f) => f === skill,
     },
   });
   delete h.deps.ops.skills;
   assert.equal(await main(['skills', '--json'], h.deps), 0);
-  assert.deepEqual(JSON.parse(h.out()).skills, [{ name: 'plan', kind: 'command', agent: 'codex', scope: 'project', description: 'Plan the work', path: file }]);
+  const { skills } = JSON.parse(h.out());
+  assert.deepEqual(skills, [
+    { name: 'plan', kind: 'command', agent: 'codex', scope: 'project', description: 'Plan the work', path: file },
+    { name: 'review', kind: 'skill', agent: 'codex', scope: 'user', description: 'Review code', path: skill },
+  ]);
+  assert.deepEqual(matchingSkills(skills, 'rev', 5), [skills[1]]);
 });

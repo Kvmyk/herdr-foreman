@@ -56,7 +56,9 @@ test('finds every kind of skill and command in the project and at home', () => {
     'home/.claude/skills/review/SKILL.md': '---\ndescription: My review\n---\n',
     'home/.claude/commands/mine.md': 'Mine',
     'home/.codex/prompts/home-plan.md': 'Home plan',
+    'home/.codex/skills/codex-review/SKILL.md': '---\nname: codex-review\ndescription: Review with Codex\n---\n',
     'home/.config/opencode/command/oc.md': 'OC',
+    'home/.config/opencode/commands/oc-extra.md': 'OC extra',
   });
   const skills = listSkills({ cwd: R('repo'), repo: R('repo'), home: R('home'), ...fs });
   const names = skills.map((s) => `${s.scope}:${s.agent}:${s.kind}:${s.name}`);
@@ -68,14 +70,36 @@ test('finds every kind of skill and command in the project and at home', () => {
     'project:codex:command:plan',
     'project:claude:skill:review',
     'project:opencode:command:test',
+    'user:codex:skill:codex-review',
     'user:codex:command:home-plan',
     'user:claude:command:mine',
     'user:opencode:command:oc',
+    'user:opencode:command:oc-extra',
   ]);
   const review = skills.find((s) => s.name === 'review');
   assert.equal(review.description, 'Review code');
   assert.equal(review.path, R('repo/.claude/skills/review/SKILL.md'));
   assert.equal(skills.find((s) => s.name === 'git:commit').description, 'Commit staged work');
+  assert.deepEqual(parseSkillRefs('/git:commit /home-plan /oc-extra /codex-review', skills).map((s) => s.agent),
+    ['claude', 'codex', 'opencode', 'codex']);
+  assert.deepEqual(completeSkill('use /codex-r', skills), [['/codex-review'], '/codex-r']);
+});
+
+test('CODEX_HOME overrides the user Codex directory without changing other sources', () => {
+  const fs = fsOf({
+    'repo/.codex/prompts/plan.md': 'Project plan',
+    'home/.codex/skills/default/SKILL.md': 'Default skill',
+    'home/.claude/commands/review.md': 'Claude review',
+    'custom/skills/review/SKILL.md': 'Codex review',
+    'custom/prompts/plan.md': 'User plan',
+  });
+  const skills = listSkills({ cwd: R('repo'), home: R('home'), env: { CODEX_HOME: R('custom') }, ...fs });
+  assert.deepEqual(skills.map((s) => [s.scope, s.agent, s.name, s.path]), [
+    ['project', 'codex', 'plan', R('repo/.codex/prompts/plan.md')],
+    ['user', 'claude', 'review', R('home/.claude/commands/review.md')],
+    ['user', 'codex', 'review', R('custom/skills/review/SKILL.md')],
+  ]);
+  assert.equal(parseSkillRefs('/review', skills).length, 2);
 });
 
 test('cwd below the git root: both are searched, the nearer one wins', () => {

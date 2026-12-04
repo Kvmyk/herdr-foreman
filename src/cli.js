@@ -477,7 +477,7 @@ function defaultOps(deps) {
     async skills({ cwd = deps.cwd } = {}) {
       const dir = path.resolve(deps.cwd, cwd);
       const repo = await git().toplevel(dir).catch(() => null);
-      return listSkills({ cwd: dir, repo, home: deps.homedir, readdir: deps.readdir, readFile: deps.readFile, exists: deps.exists });
+      return listSkills({ cwd: dir, repo, home: deps.homedir, env: deps.env, readdir: deps.readdir, readFile: deps.readFile, exists: deps.exists });
     },
     start: async ({ task, backend: flag, cwd = deps.cwd, slug = null, prompt = null, prefs }) => startForeman({
       task, cwd, slug, prompt, env: deps.env, herdr: backend(here(flag)), git: git(), which: deps.which, config: config(), paths: deps.paths,

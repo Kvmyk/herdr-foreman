@@ -193,7 +193,7 @@ export async function startForeman({
   let skills = [];
   if (!fixedPrompt && readdir && readFile) {
     try {
-      skills = parseSkillRefs(task, listSkills({ cwd, repo, home: homedir, readdir, readFile, exists }));
+      skills = parseSkillRefs(task, listSkills({ cwd, repo, home: homedir, env, readdir, readFile, exists }));
     } catch {
       skills = [];
     }
