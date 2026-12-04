@@ -150,3 +150,27 @@ test('runAsk asks the agents who can lead only when /leader is used, so a cancel
   await leader.ask('/leader claude\nfix it\n\n');
   assert.ok(some() > 0);
 });
+
+test('completePath offers files and folders after @, dot entries only when typed', async () => {
+  const { completePath } = await import('../src/ask.js');
+  const tree = { [cwd]: ['src', 'README.md', '.git'], [path.join(cwd, 'src')]: ['login.js', 'logout.js'] };
+  const readdir = (d) => { const r = tree[path.resolve(d)]; if (!r) throw new Error('ENOTDIR'); return r; };
+  assert.deepEqual(completePath('see @s', { cwd, readdir }), [['@src/'], '@s']);
+  assert.deepEqual(completePath('@src/log', { cwd, readdir }), [['@src/login.js', '@src/logout.js'], '@src/log']);
+  assert.deepEqual(completePath('@', { cwd, readdir }), [['@README.md', '@src/'], '@']);
+  assert.deepEqual(completePath('@.g', { cwd, readdir }), [['@.git'], '@.g']);
+  assert.equal(completePath('no mention', { cwd, readdir }), null);
+});
+
+test('/skills on a line of its own lists them, and the summary names the ones used', async () => {
+  const w = world();
+  const file = path.join(cwd, '.claude', 'commands', 'review.md');
+  const dir = path.join(cwd, '.claude', 'commands');
+  w.deps.readdir = (d) => { if (path.resolve(d) === dir) return ['review.md']; throw new Error('ENOENT'); };
+  const read = w.deps.readFile;
+  w.deps.readFile = (f) => (f === file ? 'Review the change' : read(f));
+  assert.equal(await w.ask('/skills\nfix it with /review\n\n'), 0);
+  assert.deepEqual(w.started[0].argv, ['--', 'fix it with /review']);
+  assert.match(w.out(), /\/review +claude command {2}Review the change/);
+  assert.match(w.out(), /skills \/review \(claude command\)/);
+});

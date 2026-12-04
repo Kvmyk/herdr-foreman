@@ -26,6 +26,15 @@ export function chooseFolder({ origin, panes = [], spaces = [] }) {
 const key = (p) => String(p ?? "").replace(/\\/g, "/").replace(/(.)\/+$/, "$1").toLowerCase();
 export const sameFolder = (a, b) => Boolean(a) && Boolean(b) && key(a) === key(b);
 
+export function skillMention(text) {
+  return text.match(/(?:^|\s)\/([\w:.-]*)$/)?.[1] ?? null;
+}
+
+export function matchingSkills(skills, word, limit) {
+  const query = word.toLowerCase();
+  return skills.filter(({ name }) => name.toLowerCase().includes(query)).slice(0, limit);
+}
+
 // The folder of the last PowerShell prompt ("PS C:\work>") in a terminal's
 // screen text, or null. A shell Herdr cannot follow still prints where it is.
 export function promptFolder(screen) {

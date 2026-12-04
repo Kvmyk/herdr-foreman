@@ -33,7 +33,7 @@ Run `foreman brief --json`. It contains:
 
 ## Step 1: read the repository
 
-First read every file and link the user pointed to (the "Files the user pointed to" list in your prompt, a task file if one is named, and any URL in the task) with Read and WebFetch. Put what matters from them (paths, key facts, a short summary of each link) into the briefs so workers do not fetch them again. If a link cannot be opened, say so in the plan and go on.
+First read every file and link the user pointed to (the "Files the user pointed to" list in your prompt, a task file if one is named, and any URL in the task) with Read and WebFetch. Put what matters from them (paths, key facts, a short summary of each link) into the briefs so workers do not fetch them again. If a link cannot be opened, say so in the plan and go on. If your prompt lists "Skills/commands the user asked for", note which parts each one applies to.
 
 Read enough to split the task well: structure, README, how to build, how to run the tests. Note the build and test commands and which files each part touches; the briefs pass them on so workers do not explore the repo again.
 
@@ -77,6 +77,8 @@ Send every brief in one shell call: `foreman prompt --task <slug> <name> "<brief
 
 > You are worker <name> for foreman. Your part: <part>. Relevant files: <files>. Tests: <command>. Investigate only: do not modify, create or delete repository files and do not commit. Write at most 10 proposals to <reportDir>/proposals.md, one line each: "- [high|medium|low] <file>: <problem> -> <proposed change>". If your part is a new feature, describe how you would build it in at most 10 lines instead. Reply only DONE when finished.
 
+Skills or commands the user asked for go into the brief of each part they apply to, by name and path: "Use <name>: read <path> and follow it." Any agent can read the file, so this works for workers of other kinds too.
+
 If `foreman prompt` answers `not submitted` or `not confirmed`, read that worker with `foreman read` and, if the brief still sits in its input, send `foreman keys --task <slug> <name> enter`. If it says the prompt never showed in the input, or names a dialog, read the worker, deal with what is on its screen, and send the brief again.
 
 Then run `foreman wait --task <slug> --phase investigate`. It returns within 9 minutes:
@@ -112,6 +114,8 @@ Keep each line short; the author goes on its own line if it does not fit. Ask wh
 Give each approved item to the worker that found it (it has the context) unless another clearly fits better. Send all briefs in one shell call with `foreman dispatch --task <slug> <name> <id,id,...> "<brief>"`, the ids from Step 5. It refuses ids not approved for that worker, or while an earlier dispatch to it is still pending, and records a delivery receipt. If it reports the brief as not submitted, deal with it as in Step 4, then record the result with `foreman checkpoint` (`{"receipts":[{"id":"<receipt>","status":"submitted"}]}`, or `"unsubmitted"`):
 
 > Implement only these approved items: <items>. Work only in your worktree. Commit on your branch with Conventional Commits messages (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, ...), never `wip` commits; commit nothing outside these items. Run <test command>. Write at most 5 lines to <reportDir>/report.md: what changed and the test result. Reply only DONE when finished.
+
+Pass the user's skills or commands on here too, as in Step 4 (name and path).
 
 Then run `foreman wait --task <slug> --phase implement`, handled as in step 4.
 

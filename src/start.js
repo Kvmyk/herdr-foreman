@@ -11,19 +11,21 @@ import { isInside, taskFile as taskPath, autoFile } from './history.js';
 import { pathKey } from './pathkey.js';
 import { prefsText } from './start-prefs.js';
 import { layoutHint } from './layout.js';
+import { listSkills, parseSkillRefs, skillRefText } from './skills.js';
 
 export const INSTRUCTIONS_PATH = fileURLToPath(new URL('../leader/INSTRUCTIONS.md', import.meta.url));
 
 // The prompt is one line, because a newline would send it early. A task with
 // several lines goes in taskFile and the prompt points at it.
-export function buildLeaderPrompt({ task, slug, instructionsPath, foremanCmd = 'foreman', files = [], taskFile = null, prefs = {} }) {
+export function buildLeaderPrompt({ task, slug, instructionsPath, foremanCmd = 'foreman', files = [], skills = [], taskFile = null, prefs = {} }) {
   const cmd = foremanCmd === 'foreman' ? '' : ` Run foreman commands as: ${foremanCmd}.`;
   const oneLine = task.replace(/\s*[\r\n]+\s*/g, ' ').trim();
   const body = taskFile ? ` is written in ${taskFile}; read it first.` : `: ${oneLine}`;
   const pointed = files.length
     ? ` Files the user pointed to (read them first): ${files.map((f) => (f.dirty ? `${f.path} (has uncommitted changes)` : f.path)).join(', ')}.`
     : '';
-  return `${prefsText(prefs)}You are the foreman leader for task "${slug}". Read ${instructionsPath} and follow it exactly.${cmd} The user's task${body}${pointed}`;
+  const asked = skills.length ? ` Skills/commands the user asked for (tell workers to use them): ${skills.map(skillRefText).join(', ')}.` : '';
+  return `${prefsText(prefs)}You are the foreman leader for task "${slug}". Read ${instructionsPath} and follow it exactly.${cmd} The user's task${body}${pointed}${asked}`;
 }
 
 const samePath = (a, b) => pathKey(a) === pathKey(b);
@@ -155,7 +157,7 @@ export async function handOver({
 }
 
 export async function startForeman({
-  task, cwd, env, herdr, git, which, config, paths, homedir, exists, spawnDetached, attach, sleep, writeFile, mkdir,
+  task, cwd, env, herdr, git, which, config, paths, homedir, exists, spawnDetached, attach, sleep, writeFile, mkdir, readdir = null, readFile = null,
   foremanCmd = 'foreman', instructionsPath = INSTRUCTIONS_PATH, report = () => {}, progress = () => {}, platform = process.platform, prefs = {},
   slug: fixedSlug = null, prompt: fixedPrompt = null, trustWaitMs = 180000,
 }) {
@@ -185,6 +187,16 @@ export async function startForeman({
   const { files, missing } = fixedPrompt ? { files: [], missing: [] } : await resolveMentions({ task, cwd, repo, exists, git });
   if (missing.length) {
     return failed(`I could not find ${missing.length > 1 ? 'these files' : 'this file'}: ${missing.join(', ')}. Check the name (it is relative to ${cwd}), or remove the @ if it is not a file.`);
+  }
+
+  // /name in the task: a skill or agent command of the project or the user's; other slashes are text.
+  let skills = [];
+  if (!fixedPrompt && readdir && readFile) {
+    try {
+      skills = parseSkillRefs(task, listSkills({ cwd, repo, home: homedir, readdir, readFile, exists }));
+    } catch {
+      skills = [];
+    }
   }
 
   const slug = fixedSlug ?? uniqueSlug(slugify(task), (s) => exists(path.join(paths.runs, `${s}.json`)) || exists(taskPath(paths, s)));
@@ -225,7 +237,7 @@ export async function startForeman({
       if (multiline) throw err;
     }
   }
-  const prompt = fixedPrompt ? `${prefsText(prefs)}${fixedPrompt}` : buildLeaderPrompt({ task, slug, instructionsPath, foremanCmd, files, taskFile, prefs });
+  const prompt = fixedPrompt ? `${prefsText(prefs)}${fixedPrompt}` : buildLeaderPrompt({ task, slug, instructionsPath, foremanCmd, files, skills, taskFile, prefs });
   const lean = config.lean !== false ? PROBES[config.leader]?.leanArgs?.leader ?? [] : [];
   // The user chose auto-answer: the task keeps that choice (spawn reads it), and the leader itself
   // starts in its auto mode, so its foreman and git commands do not ask either. A kind without an

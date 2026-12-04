@@ -57,11 +57,14 @@ Other kinds herdr can start (`cursor`, `devin`, `cline`, `omp`, `mastracode`, `c
 | `foreman diff --task <slug> [--stat] [<worker>]` | What the run, or one worker, changed against its base; check it before `land` |
 | `foreman resume --task <slug>` | Start a new leader that continues an interrupted run from its record and reports |
 | `foreman respawn --task <slug> <name>[=<kind>[:<model>]]` | Restart a worker that stopped, in its existing worktree, optionally with another agent |
+| `foreman skills [--cwd <dir>] [--json]` | Skills and agent commands you can point at in a task with `/name`: from the project (its git root and `--cwd`, default the current folder) and your home folder, project ones first. Read from `.claude/skills/<name>/SKILL.md`, `.claude/commands/**/*.md` (subfolders give `a:b` names), `.codex/prompts/*.md`, `.agents/skills/<name>/SKILL.md`, `.opencode/command(s)/*.md` and `~/.config/opencode/command/*.md`. `--json` prints `{"skills":[{"name","kind","agent","scope","description","path"}]}`; a project entry hides your own of the same name and agent |
 | `foreman new` | Open the task prompt in this terminal; plain `foreman` does the same once setup has run |
 | `foreman launcher [--ensure] [--json]` | A terminal that stays open and takes one task after another, for the Herdr phone app; `--ensure` opens one when `config.json` has `"launcher": true`, in the Herdr app space used last |
 | `foreman launcher on\|off [--json]` | Turn the launcher on (saved as `"launcher": true` in `config.json`, and opened now) or off (saved as `false`; the launcher terminal foreman opened is closed) |
 | `foreman shell-hook [on\|off] [--json]` | Windows: whether your PowerShell profile tells the Herdr app about `cd`; `on` adds a marked block (the old profile is saved as `profile.ps1.foreman-backup`), `off` removes it. Never added by setup on its own. See [Windows and PowerShell](windows.md#the-desktop-prompt-shows-an-old-folder-after-cd) |
 | `foreman config [--json]` / `foreman --version` | The settings in use with their defaults and file paths; the installed version |
+
+In a task, `/name` (at the start or after a space) that matches a listed skill or command is passed to the leader with its agent, kind and path, and the leader tells workers to use it; other slashes are plain text, and `/leader`, `/branch`, `/auto` and `/uncommitted` on a line of their own stay settings. In `foreman new`, Tab completes `/name` and `@path`, and `/skills` on a line of its own lists what is available.
 
 A task that starts with a subcommand name still starts a leader (`foreman status page is broken` is a task). `foreman -- <words>` forces it.
 
