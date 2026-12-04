@@ -4,25 +4,52 @@
 import path from 'node:path';
 import { isSettingCommand } from './start-settings.js';
 
-// Where each agent keeps them. dir is relative to a project root or to home;
-// layout: 'skill' is <dir>/<name>/SKILL.md, 'command' is <dir>/**/*.md
-// (nested folders become a:b names, as in Claude Code), 'flat' is <dir>/*.md.
+// Subdirectories under each agent's project or user root. Nested command
+// directories become a:b names. Skill trees can also accept root Markdown.
 const SOURCES = [
-  { dir: '.claude/skills', kind: 'skill', agent: 'claude', layout: 'skill', scopes: ['project', 'user'] },
-  { dir: '.claude/commands', kind: 'command', agent: 'claude', layout: 'command', scopes: ['project', 'user'] },
-  { dir: '.codex/prompts', kind: 'command', agent: 'codex', layout: 'flat', scopes: ['project', 'user'] },
-  { dir: '.agents/skills', kind: 'skill', agent: 'agents', layout: 'skill', scopes: ['project', 'user'] },
-  { dir: '.opencode/command', kind: 'command', agent: 'opencode', layout: 'flat', scopes: ['project'] },
-  { dir: '.opencode/commands', kind: 'command', agent: 'opencode', layout: 'flat', scopes: ['project'] },
-  { dir: '.config/opencode/command', kind: 'command', agent: 'opencode', layout: 'flat', scopes: ['user'] },
-  { dir: '.config/opencode/commands', kind: 'command', agent: 'opencode', layout: 'flat', scopes: ['user'] },
+  { dir: 'skills', kind: 'skill', agent: 'claude' },
+  { dir: 'commands', kind: 'command', agent: 'claude', nested: true },
+  { dir: 'skills', kind: 'skill', agent: 'codex', userOnly: true },
+  { dir: 'prompts', kind: 'command', agent: 'codex' },
+  { dir: 'skills', kind: 'skill', agent: 'agents' },
+  { dir: 'skills', kind: 'skill', agent: 'gemini' },
+  { dir: 'commands', kind: 'command', agent: 'gemini', nested: true, extension: '.toml' },
+  { dir: 'skills', kind: 'skill', agent: 'pi', nested: true, flatSkills: true },
+  { dir: 'prompts', kind: 'command', agent: 'pi' },
+  { dir: 'skills', kind: 'skill', agent: 'copilot' },
+  { dir: 'skills', kind: 'skill', agent: 'hermes', nested: true },
+  { dir: 'skills', kind: 'skill', agent: 'opencode', nested: true, flatSkills: true },
+  { dir: 'command', kind: 'command', agent: 'opencode' },
+  { dir: 'commands', kind: 'command', agent: 'opencode' },
 ];
+
+function userRoots(home, env) {
+  const under = (root, dir) => root ? path.join(root, dir) : null;
+  const expand = (dir) => dir && home && /^~(?:[/\\]|$)/.test(dir) ? path.join(home, dir.slice(2)) : dir;
+  const hermesLegacy = under(home, `.hermes${env.HERMES_DATA_DIR_SUFFIX ?? ''}`);
+  const hermesNative = process.platform === 'win32'
+    ? under(env.LOCALAPPDATA || under(home, 'AppData/Local'), `hermes${env.HERMES_DATA_DIR_SUFFIX ?? ''}`)
+    : hermesLegacy;
+  return {
+    claude: under(home, '.claude'),
+    codex: expand(env.CODEX_HOME) || under(home, '.codex'),
+    agents: under(home, '.agents'),
+    gemini: under(expand(env.GEMINI_CLI_HOME) || home, '.gemini'),
+    pi: expand(env.PI_CODING_AGENT_DIR) || under(home, '.pi/agent'),
+    copilot: expand(env.COPILOT_HOME) || under(home, '.copilot'),
+    hermes: expand(env.HERMES_HOME) || hermesNative,
+    opencode: expand(env.OPENCODE_CONFIG_DIR) || under(env.XDG_CONFIG_HOME || under(home, '.config'), 'opencode'),
+    extraCopilot: (env.COPILOT_SKILLS_DIRS || '').split(',').map((dir) => expand(dir.trim())).filter(Boolean),
+    hermesLegacy: process.platform === 'win32' && !env.HERMES_HOME ? hermesLegacy : null,
+  };
+}
 
 // A name as it is typed after the slash.
 export const SKILL_NAME = /^[A-Za-z0-9][A-Za-z0-9_:.-]*$/;
 
 const MAX_DESCRIPTION = 120;
 const MAX_DEPTH = 4;
+const MAX_SKILL_DEPTH = 6;
 
 // The few frontmatter keys foreman reads (name, description), without a YAML
 // library: `key: value`, quoted or not, and `key: >` / `|` followed by
@@ -70,22 +97,27 @@ function safeReaddir(readdir, dir) {
 
 // [{ name, file }] found in one source folder.
 function scan(source, base, { readdir, exists }) {
-  const root = path.join(base, ...source.dir.split('/'));
+  const root = path.join(base, source.dir);
   const top = safeReaddir(readdir, root);
   if (!top) return [];
-  if (source.layout === 'skill') {
+  if (source.kind === 'skill' && !source.nested) {
     return top.map((n) => ({ name: n, file: path.join(root, n, 'SKILL.md') })).filter((e) => exists(e.file));
   }
-  if (source.layout === 'flat') {
-    return top.filter((n) => n.toLowerCase().endsWith('.md')).map((n) => ({ name: n.slice(0, -3), file: path.join(root, n) }));
-  }
   const out = [];
+  const extension = source.extension ?? '.md';
+  const skill = source.kind === 'skill';
+  const maxDepth = skill ? MAX_SKILL_DEPTH : MAX_DEPTH;
   const walk = (dir, prefix, names, depth) => {
+    if (skill && names.includes('SKILL.md')) {
+      out.push({ name: path.basename(dir), file: path.join(dir, 'SKILL.md') });
+      return;
+    }
     for (const n of names) {
+      if (n.startsWith('.') || n === 'node_modules') continue;
       const full = path.join(dir, n);
-      if (n.toLowerCase().endsWith('.md')) {
-        out.push({ name: [...prefix, n.slice(0, -3)].join(':'), file: full });
-      } else if (depth < MAX_DEPTH && !n.startsWith('.')) {
+      if (n.toLowerCase().endsWith(extension) && (!skill || (depth === 0 && source.flatSkills))) {
+        out.push({ name: [...prefix, n.slice(0, -extension.length)].join(':'), file: full });
+      } else if (source.nested && depth < maxDepth && !n.toLowerCase().endsWith(extension)) {
         const inner = safeReaddir(readdir, full);
         if (inner) walk(full, [...prefix, n], inner, depth + 1);
       }
@@ -101,37 +133,51 @@ const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.agent <
 // git root (or null); home: the user's home folder. Project ones come first,
 // then the user's, each sorted by name; a name+agent seen in the project
 // hides the user's one, and the nearer folder (cwd) wins over the repo root.
+// env supplies agent-specific user root overrides.
 // deps: readdir (names), readFile (text), exists. Never throws.
-export function listSkills({ cwd, repo = null, home = null, readdir, readFile, exists }) {
+export function listSkills({ cwd, repo = null, home = null, env = {}, readdir, readFile, exists }) {
   const projectRoots = [...new Set([cwd, repo].filter(Boolean).map((p) => path.resolve(p)))];
   const homeRoot = home ? path.resolve(home) : null;
   const seen = new Set();
   const found = { project: [], user: [] };
   const add = (scope, source, entry) => {
     if (!SKILL_NAME.test(entry.name)) return;
-    const key = `${entry.name}\0${source.agent}`;
-    if (seen.has(key)) return;
     let text = '';
     try {
       text = readFile(entry.file);
     } catch {
       return;
     }
+    const { data } = source.kind === 'skill' ? parseFrontmatter(text) : { data: {} };
+    const usesDeclaredName = source.kind === 'skill' && source.agent !== 'opencode';
+    const name = usesDeclaredName && data.name && SKILL_NAME.test(data.name) ? data.name : entry.name;
+    if (source.agent === 'pi' && source.kind === 'skill' && path.basename(entry.file) !== 'SKILL.md' && !data.description) return;
+    const key = `${name}\0${source.agent}`;
+    if (seen.has(key)) return;
     seen.add(key);
-    const { data } = parseFrontmatter(text);
-    // A skill may name itself; the folder name is what the agent knows it by otherwise.
-    const name = source.layout === 'skill' && data.name && SKILL_NAME.test(data.name) ? data.name : entry.name;
-    found[scope].push({ name, kind: source.kind, agent: source.agent, scope, description: describe(text), path: path.resolve(entry.file) });
+    // TOML command bodies can contain shell and file directives. Use a
+    // fixed label here and let the worker inspect the original definition.
+    const description = source.extension === '.toml' ? 'Gemini CLI prompt template' : describe(text);
+    found[scope].push({ name, kind: source.kind, agent: source.agent, scope, description, path: path.resolve(entry.file) });
   };
-  const roots = [...projectRoots.map((r) => ['project', r]), ...(homeRoot ? [['user', homeRoot]] : [])];
-  for (const [scope, root] of roots) {
-    // A project in the home folder itself: its folders are the user's.
-    const as = scope === 'project' && root === homeRoot ? 'user' : scope;
+  const search = (scope, source, root) => {
+    if (!root) return;
+    for (const entry of scan(source, root, { readdir, exists })) add(scope, source, entry);
+  };
+  // A project in the home folder itself: its folders are the user's.
+  for (const root of projectRoots) {
+    if (root === homeRoot) continue;
     for (const source of SOURCES) {
-      if (!source.scopes.includes(as)) continue;
-      for (const entry of scan(source, root, { readdir, exists })) add(as, source, entry);
+      if (source.userOnly) continue;
+      const dir = source.agent === 'copilot' ? '.github' : `.${source.agent}`;
+      search('project', source, path.join(root, dir));
     }
   }
+  const roots = userRoots(homeRoot, env);
+  for (const source of SOURCES) search('user', source, roots[source.agent]);
+  search('user', { dir: 'skills', kind: 'skill', agent: 'hermes', nested: true }, roots.hermesLegacy);
+  const copilotSkills = { dir: '', kind: 'skill', agent: 'copilot' };
+  for (const root of roots.extraCopilot) search('user', copilotSkills, root);
   return [...found.project.sort(byName), ...found.user.sort(byName)];
 }
 
@@ -170,12 +216,18 @@ export function completeSkill(line, skills) {
 }
 
 // "review (claude skill, /repo/.claude/skills/review/SKILL.md)", for the leader.
-export const skillRefText = (s) => `${s.name} (${s.agent} ${s.kind}, ${s.path})`;
+export function skillRefText(s) {
+  const reference = `${s.name} (${s.agent} ${s.kind}, ${s.path})`;
+  if (s.agent === 'gemini' && s.kind === 'command') {
+    return `${reference} [Gemini TOML template. Read its prompt field as task guidance. Leave shell and file-inclusion directives unexpanded]`;
+  }
+  return reference;
+}
 
 // The table of `foreman skills` for a person.
 export function formatSkills(skills, ui = null) {
   if (!skills.length) {
-    return 'No skills or commands found. foreman looks in .claude/skills, .claude/commands, .codex/prompts, .agents/skills and .opencode/command(s) of the project and of your home folder.';
+    return 'No skills or commands found in the project or user folders. Codex user skills are read from ~/.codex/skills or $CODEX_HOME/skills.';
   }
   const dim = (s) => (ui ? ui.dim(s) : s);
   const bold = (s) => (ui ? ui.bold(s) : s);
@@ -186,7 +238,7 @@ export function formatSkills(skills, ui = null) {
   for (const scope of ['project', 'user']) {
     const group = skills.filter((s) => s.scope === scope);
     if (!group.length) continue;
-    lines.push(bold(scope === 'project' ? 'Project' : 'Yours (home folder)'));
+    lines.push(bold(scope === 'project' ? 'Project' : 'Yours'));
     for (const s of group) lines.push(`  ${`/${s.name}`.padEnd(w + 1)}  ${dim(tag(s).padEnd(tw))}  ${s.description}`);
   }
   lines.push(dim('Use one in a task as /name; Tab completes it in foreman new.'));

@@ -57,7 +57,7 @@ Other kinds herdr can start (`cursor`, `devin`, `cline`, `omp`, `mastracode`, `c
 | `foreman diff --task <slug> [--stat] [<worker>]` | What the run, or one worker, changed against its base; check it before `land` |
 | `foreman resume --task <slug>` | Start a new leader that continues an interrupted run from its record and reports |
 | `foreman respawn --task <slug> <name>[=<kind>[:<model>]]` | Restart a worker that stopped, in its existing worktree, optionally with another agent |
-| `foreman skills [--cwd <dir>] [--json]` | Skills and agent commands you can point at in a task with `/name`: from the project (its git root and `--cwd`, default the current folder) and your home folder, project ones first. Read from `.claude/skills/<name>/SKILL.md`, `.claude/commands/**/*.md` (subfolders give `a:b` names), `.codex/prompts/*.md`, `.agents/skills/<name>/SKILL.md`, `.opencode/command(s)/*.md` and `~/.config/opencode/command/*.md`. `--json` prints `{"skills":[{"name","kind","agent","scope","description","path"}]}`; a project entry hides your own of the same name and agent |
+| `foreman skills [--cwd <dir>] [--json]` | File-backed skills and agent commands you can point at in a task with `/name`. Searches the current folder (or `--cwd`), its Git root, and user folders. `--json` prints `{"skills":[{"name","kind","agent","scope","description","path"}]}`. A project entry hides a user entry of the same name and agent. |
 | `foreman new` | Open the task prompt in this terminal; plain `foreman` does the same once setup has run |
 | `foreman launcher [--ensure] [--json]` | A terminal that stays open and takes one task after another, for the Herdr phone app; `--ensure` opens one when `config.json` has `"launcher": true`, in the Herdr app space used last |
 | `foreman launcher on\|off [--json]` | Turn the launcher on (saved as `"launcher": true` in `config.json`, and opened now) or off (saved as `false`; the launcher terminal foreman opened is closed) |
@@ -65,6 +65,27 @@ Other kinds herdr can start (`cursor`, `devin`, `cline`, `omp`, `mastracode`, `c
 | `foreman config [--json]` / `foreman --version` | The settings in use with their defaults and file paths; the installed version |
 
 In a task, `/name` (at the start or after a space) that matches a listed skill or command is passed to the leader with its agent, kind and path, and the leader tells workers to use it; other slashes are plain text, and `/leader`, `/branch`, `/auto` and `/uncommitted` on a line of their own stay settings. In `foreman new`, Tab completes `/name` and `@path`, and `/skills` on a line of its own lists what is available.
+
+### File-backed skills and commands
+
+| Agent | Project folders | User folders and overrides |
+| --- | --- | --- |
+| Claude Code | `.claude/skills`, `.claude/commands` | `~/.claude/skills`, `~/.claude/commands` |
+| Codex | `.codex/prompts` | `~/.codex/{skills,prompts}` or `$CODEX_HOME/{skills,prompts}` |
+| Shared skills | `.agents/skills` | `~/.agents/skills` |
+| Gemini CLI | `.gemini/{skills,commands}` | `~/.gemini/{skills,commands}` or `$GEMINI_CLI_HOME/.gemini/{skills,commands}` |
+| Pi | `.pi/{skills,prompts}` | `~/.pi/agent/{skills,prompts}` or `$PI_CODING_AGENT_DIR/{skills,prompts}` |
+| Copilot CLI | `.github/skills` | `~/.copilot/skills` or `$COPILOT_HOME/skills`, plus comma-separated `COPILOT_SKILLS_DIRS` |
+| Hermes Agent | `.hermes/skills` | `~/.hermes/skills` on Unix and `%LOCALAPPDATA%/hermes/skills` on Windows, where Foreman also checks the legacy `~/.hermes/skills` path. `HERMES_HOME` selects the profile directory. |
+| OpenCode | `.opencode/{skills,command,commands}` | `~/.config/opencode/{skills,command,commands}`. Set `XDG_CONFIG_HOME` to change the config base or `OPENCODE_CONFIG_DIR` to specify the OpenCode directory directly. |
+
+Skills use `<name>/SKILL.md`. Foreman searches grouping directories up to six levels deep for Pi, Hermes and OpenCode. OpenCode also supports top-level Markdown skills. Pi lists top-level Markdown skills with a frontmatter description. Claude Markdown commands and Gemini TOML commands use `group:name` for nested files. Codex and Pi prompts and OpenCode commands use top-level Markdown files.
+
+Foreman passes definition paths to the leader for worker briefs. Workers can read Gemini's TOML `prompt` field as task guidance. Discovery lists definitions without running agent CLIs, expanding arguments or file includes, or executing shell directives. A listing shows the file exists and may differ from what a live session loads under its trust settings. Foreman scans the listed folders and environment overrides. Agent settings files, package and extension registries, downloaded catalogs, caches, and authentication files are outside discovery.
+
+Runtime commands such as Gemini `/commands`, Copilot `/help`, Pi `/reload`, Hermes `/model` and OpenCode session controls belong to their native interactive sessions. Use the native command menu or help to inspect availability in a running session and invoke commands there when appropriate. Foreman lists the file-backed definitions above, including skills that some agents expose as slash commands. Hermes quick commands can run shell code or alias runtime actions and are outside the file-backed list.
+
+Formats and runtime behavior are documented in the [Gemini CLI command guide](https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/custom-commands.md), [Gemini CLI skills guide](https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/skills.md), [Pi prompt templates](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/prompt-templates.md), [Pi skills](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/skills.md), [Copilot CLI reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference), [Hermes skills](https://hermes-agent.nousresearch.com/docs/user-guide/features/skills), [Hermes CLI](https://hermes-agent.nousresearch.com/docs/user-guide/cli), [OpenCode skills](https://opencode.ai/docs/skills/) and [OpenCode commands](https://opencode.ai/docs/commands/).
 
 A task that starts with a subcommand name still starts a leader (`foreman status page is broken` is a task). `foreman -- <words>` forces it.
 
