@@ -112,6 +112,96 @@ test('cwd below the git root: both are searched, the nearer one wins', () => {
   assert.deepEqual(skills.map((s) => [s.name, s.description]), [['a', 'pkg a'], ['b', 'pkg b']]);
 });
 
+test('discovers project and personal agent definitions from documented layouts', () => {
+  const fs = fsOf({
+    'repo/.gemini/commands/git/review.toml': 'prompt = """Review {{args}} !{echo marker} @{.env}"""',
+    'repo/.gemini/commands/ignored.md': 'Wrong extension',
+    'repo/.gemini/skills/gem/SKILL.md': '# Gemini skill',
+    'repo/.github/skills/gh/SKILL.md': '# Copilot skill',
+    'repo/.pi/prompts/plan.md': '# Plan $ARGUMENTS',
+    'repo/.pi/prompts/sub/ignored.md': '# Nested prompt',
+    'repo/.pi/skills/group/pi-skill/SKILL.md': '# Pi skill',
+    'repo/.pi/skills/standalone.md': '---\nname: standalone\ndescription: Standalone skill\n---',
+    'repo/.pi/skills/readme.md': 'Not a Pi skill',
+    'repo/.hermes/skills/group/project-hermes/SKILL.md': '# Project skill',
+    'repo/.opencode/skills/group/opc/SKILL.md': '---\nname: different-label\n---\nOpenCode skill',
+    'repo/.opencode/skills/group/opc/nested/SKILL.md': 'Supporting material',
+    'repo/.opencode/skills/flat.md': '# OpenCode skill',
+    'home/.gemini/commands/personal.toml': 'prompt = "Personal"',
+    'home/.pi/agent/prompts/check.md': '# Check',
+    'home/.copilot/skills/gh-home/SKILL.md': '# Copilot home',
+    'home/.hermes/skills/group/hermes-home/SKILL.md': '# Hermes home',
+    'home/.hermes/skills/.hub/private/SKILL.md': 'Hidden entry',
+    'home/.config/opencode/skills/opc-home/SKILL.md': '# OpenCode home',
+  });
+  const skills = listSkills({ cwd: R('repo'), home: R('home'), ...fs });
+  assert.deepEqual(skills.map(({ name, agent, scope, kind }) => [name, agent, scope, kind]), [
+    ['flat', 'opencode', 'project', 'skill'],
+    ['gem', 'gemini', 'project', 'skill'],
+    ['gh', 'copilot', 'project', 'skill'],
+    ['git:review', 'gemini', 'project', 'command'],
+    ['opc', 'opencode', 'project', 'skill'],
+    ['pi-skill', 'pi', 'project', 'skill'],
+    ['plan', 'pi', 'project', 'command'],
+    ['project-hermes', 'hermes', 'project', 'skill'],
+    ['standalone', 'pi', 'project', 'skill'],
+    ['check', 'pi', 'user', 'command'],
+    ['gh-home', 'copilot', 'user', 'skill'],
+    ['hermes-home', 'hermes', 'user', 'skill'],
+    ['opc-home', 'opencode', 'user', 'skill'],
+    ['personal', 'gemini', 'user', 'command'],
+  ]);
+  const [command] = parseSkillRefs('/git:review /help', skills);
+  assert.equal(command.description, 'Gemini CLI prompt template');
+  assert.match(skillRefText(command), /Read its prompt field.*directives unexpanded/);
+  assert.deepEqual(completeSkill('use /git:r', skills), [['/git:review'], '/git:r']);
+});
+
+test('uses configured roots and reads definition files only', () => {
+  const fs = fsOf({
+    'profiles/gemini/.gemini/skills/g/SKILL.md': 'Gemini',
+    'profiles/gemini/.gemini/oauth_creds.json': 'private',
+    'profiles/pi/skills/p/SKILL.md': 'Pi',
+    'profiles/pi/auth.json': 'private',
+    'profiles/copilot/skills/c/SKILL.md': 'Copilot',
+    'profiles/copilot/skills/auth.json': 'private',
+    'profiles/hermes/skills/category/h/SKILL.md': 'Hermes',
+    'profiles/hermes/config.yaml': 'quick_commands: { restart: { type: exec } }',
+    'profiles/open/skills/o/SKILL.md': 'OpenCode',
+    'profiles/open/commands/inspect.md': '# Inspect',
+    'profiles/open/cache/skills/ignored/SKILL.md': 'private',
+    'xdg/opencode/skills/from-xdg/SKILL.md': 'XDG',
+    'home/more-copilot/extra/SKILL.md': 'Additional Copilot skill',
+    'home/.gemini/skills/old/SKILL.md': 'Default replaced',
+  });
+  const env = {
+    GEMINI_CLI_HOME: R('profiles/gemini'),
+    PI_CODING_AGENT_DIR: R('profiles/pi'),
+    COPILOT_HOME: R('profiles/copilot'),
+    COPILOT_SKILLS_DIRS: '~/more-copilot, ',
+    HERMES_HOME: R('profiles/hermes'),
+    OPENCODE_CONFIG_DIR: R('profiles/open'),
+    XDG_CONFIG_HOME: R('xdg'),
+  };
+  const read = [];
+  const skills = listSkills({
+    cwd: R('repo'), home: R('home'), env, ...fs,
+    readFile: (file) => { read.push(file); return fs.readFile(file); },
+  });
+  assert.deepEqual(skills.map((s) => s.name), ['c', 'extra', 'g', 'h', 'inspect', 'o', 'p']);
+  assert.deepEqual(read.sort(), skills.map((s) => s.path).sort());
+  const xdg = listSkills({ cwd: R('repo'), home: R('home'), env: { XDG_CONFIG_HOME: env.XDG_CONFIG_HOME }, ...fs });
+  assert.deepEqual(xdg.filter((s) => s.agent === 'opencode').map((s) => s.name), ['from-xdg']);
+});
+
+test('uses the platform Hermes skills directory with its configured suffix', () => {
+  const base = process.platform === 'win32' ? 'local/hermes-test' : 'home/.hermes-test';
+  const fs = fsOf({ [`${base}/skills/group/verify/SKILL.md`]: '# Check' });
+  const env = { LOCALAPPDATA: R('local'), HERMES_DATA_DIR_SUFFIX: '-test' };
+  const [skill] = listSkills({ cwd: R('repo'), home: R('home'), env, ...fs });
+  assert.equal(skill.path, R(`${base}/skills/group/verify/SKILL.md`));
+});
+
 test('nothing found is an empty list, and unreadable folders are skipped', () => {
   const fs = fsOf({ 'x/readme.md': 'hi' });
   assert.deepEqual(listSkills({ cwd: R('repo'), repo: null, home: R('home'), ...fs }), []);
