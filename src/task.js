@@ -31,6 +31,8 @@ export const PASTE_OFF = '\x1b[?2004l';
 //   interrupt: called on Ctrl+C; true keeps reading, anything else cancels
 //   show: how an entered line is shown; when it gives other text, the
 //     terminal's echo of the line is replaced with that (the text read stays as it was)
+//   complete: Tab completion, (line) => [matches, token] as readline's completer;
+//     not asked during a paste, and a failure completes nothing
 export function readTaskLines(input, output = null, options = {}) {
   const reader = createTaskReader(input, output, options);
   return reader.next().then((text) => {
@@ -45,20 +47,28 @@ export function readTaskLines(input, output = null, options = {}) {
 // or pasted between two tasks is lost or seen half; what arrives early waits
 // for the next next(). After the input has ended, next() gives '' and `ended` is true.
 export function createTaskReader(input, output = null, {
-  editKey = null, afterLine = null, command = null, prompt = null, single = false, escape = false, interrupt = null, show = null,
+  editKey = null, afterLine = null, command = null, prompt = null, single = false, escape = false, interrupt = null, show = null, complete = null,
   terminal = Boolean(input.isTTY && output?.isTTY), burstMs = 50, now = Date.now,
 } = {}) {
   // An input that has ended already (a pipe read to its end) never says so again.
   const gone = Boolean(input.readableEnded || input.destroyed);
+  let pasting = false; // between the paste markers
+  const completer = complete ? (line) => {
+    if (pasting) return [[], line];
+    try {
+      return complete(line) ?? [[], line];
+    } catch {
+      return [[], line];
+    }
+  } : undefined;
   const rl = gone ? null
-    : terminal ? createInterface({ input, output, terminal: true, prompt: prompt ?? '', escapeCodeTimeout: 50, historySize: 0 })
+    : terminal ? createInterface({ input, output, terminal: true, prompt: prompt ?? '', escapeCodeTimeout: 50, historySize: 0, ...(completer ? { completer } : {}) })
       : createInterface({ input, terminal: false });
   if (rl && terminal) output.write(PASTE_ON);
 
   let lines = [];
   let ended = gone; // no more input will come
   let closed = false; // close() was called
-  let pasting = false; // between the paste markers
   let pasteLines = 0;
   let startedEmpty = false;
   let afterPaste = false; // a paste holds the task: the next Enter starts it

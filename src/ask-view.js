@@ -57,7 +57,7 @@ export function hints(ui, columns = 80, { editor = true } = {}) {
       '@file points at a file.',
       'First, each on its own line:',
       '/leader <kind>  /branch <name>',
-      '/auto  /uncommitted',
+      '/auto  /uncommitted  /skills',
       'An empty first line cancels.',
       '',
     ].map((l) => (l ? `${INDENT}${ui.dim(fit(l, columns - 2))}` : l)).join('\n');
@@ -71,6 +71,7 @@ export function hints(ui, columns = 80, { editor = true } = {}) {
     key(ui, 'Ctrl+D', 'start right away'),
     ...(editor ? [key(ui, 'e + Enter', 'write it in an editor instead')] : []),
     key(ui, '@file', 'point at files; links work too'),
+    key(ui, '/name, Tab', 'use a skill or agent command; Tab completes it'),
     key(ui, 'Empty first line', 'cancel'),
     '',
     `${INDENT}${ui.dim('Change before you type the task, each on its own line:')}`,
@@ -78,14 +79,28 @@ export function hints(ui, columns = 80, { editor = true } = {}) {
     key(ui, '/branch <name>', 'start from this branch, and land on it'),
     key(ui, '/auto', 'workers answer permission questions (on/off)'),
     key(ui, '/uncommitted', 'workers get your uncommitted changes (on/off)'),
+    key(ui, '/skills', 'list the skills and commands you can use'),
     '',
   ].join('\n');
 }
 
 export const marker = (ui) => `${INDENT}${ui.cyan(ui.bold('❯'))} `;
 
+// What /skills prints in the prompt: one line per skill, or how to add one.
+export function skillLines(ui, skills, columns = 80) {
+  if (!skills.length) return `${INDENT}${ui.dim(fit('No skills or commands found in .claude, .codex, .agents or .opencode here or in your home folder.', columns - 4))}\n`;
+  const w = Math.min(24, Math.max(...skills.map((s) => s.name.length + 1)));
+  return `${skills.map((s) => {
+    const head = `/${s.name}`.padEnd(w + 1);
+    const tag = `${s.agent} ${s.kind}${s.scope === 'user' ? ' · yours' : ''}`;
+    const rest = fit(s.description ? `${tag}  ${s.description}` : tag, Math.max(8, columns - w - 7));
+    return `${INDENT}${ui.cyan(head)} ${ui.dim(rest)}`;
+  }).join('\n')}\n`;
+}
+
 // What foreman understood: the first line of the task, files found, warnings.
-export function summary(ui, { task, cwd, exists, columns = 80 }) {
+// skills: the ones the task refers to (skills.js parseSkillRefs).
+export function summary(ui, { task, cwd, exists, columns = 80, skills = [] }) {
   const lines = task.split(/\r?\n/);
   const out = ['', `${INDENT}${ui.bold(fit(lines[0], columns - 6))}${lines.length > 1 ? ui.dim(`  (+${lines.length - 1} more lines)`) : ''}`];
   const found = [];
@@ -93,6 +108,7 @@ export function summary(ui, { task, cwd, exists, columns = 80 }) {
   for (const m of parseMentions(task)) (exists(path.resolve(cwd, m)) ? found : missing).push(m);
   if (found.length) out.push(`${INDENT}${ui.dim('files')}  ${found.map((f) => ui.green(f)).join(ui.dim(', '))}`);
   for (const m of missing) out.push(`${INDENT}${ui.yellow(`! I could not find ${m}`)}`);
+  if (skills.length) out.push(`${INDENT}${ui.dim('skills')} ${skills.map((s) => `${ui.green(`/${s.name}`)} ${ui.dim(`(${s.agent} ${s.kind})`)}`).join(ui.dim(', '))}`);
   out.push('');
   return out.join('\n');
 }

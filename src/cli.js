@@ -30,6 +30,8 @@ import { takePrefs } from './start-prefs.js';
 import { runAsk } from './ask.js';
 import { ensureLauncher, runLauncher, stopLauncher, LAUNCHER_NAME } from './launcher.js';
 import { createInterface } from 'node:readline';
+import path from 'node:path';
+import { listSkills, formatSkills } from './skills.js';
 
 // What a person reads first: how to start a task and look after runs.
 // The leader's subcommands are in `foreman help leader`.
@@ -54,6 +56,7 @@ Set up and check:
                                        to do next (doctor does the same)
   agents                               agents installed here: signed in? which models?
   config                               the settings in use, and where foreman keeps its files
+  skills                               skills and agent commands you can point at in a task with /name
 
 Follow and finish runs:
   runs                                 earlier and current runs: phase, branch, workers, cost
@@ -117,6 +120,8 @@ For you:
   setup                                check herdr, git and your agents, add the herdr shortcut
   doctor                               the same checks as setup
   config                               the settings in use, with defaults, and where foreman keeps its files
+  skills [--cwd <dir>]                 skills and agent commands of the project and your own; point at
+                                       one in a task with /name
   new                                  ask for the task in this terminal
   launcher [--ensure]                  a terminal that stays open and takes one task after another,
                                        with numbered settings; made for the Herdr phone app.
@@ -168,6 +173,7 @@ const COMMANDS = {
   new: { flags: {}, positionals: (p) => p.length === 0 },
   launcher: { flags: { '--ensure': false, '--json': false }, positionals: (p) => p.length === 0 || (p.length === 1 && ['on', 'off'].includes(p[0])) },
   'shell-hook': { flags: { '--json': false }, positionals: (p) => p.length === 0 || (p.length === 1 && ['on', 'off'].includes(p[0])) },
+  skills: { flags: { '--cwd': true, '--json': false }, positionals: (p) => p.length === 0 },
   ...RUN_COMMANDS,
 };
 
@@ -467,10 +473,16 @@ function defaultOps(deps) {
       return result;
     },
     // cwd, slug and prompt are set by `foreman resume` for a run that already exists.
+    // Skills and agent commands of the project at cwd (and its git root) and the user's.
+    async skills({ cwd = deps.cwd } = {}) {
+      const dir = path.resolve(deps.cwd, cwd);
+      const repo = await git().toplevel(dir).catch(() => null);
+      return listSkills({ cwd: dir, repo, home: deps.homedir, readdir: deps.readdir, readFile: deps.readFile, exists: deps.exists });
+    },
     start: async ({ task, backend: flag, cwd = deps.cwd, slug = null, prompt = null, prefs }) => startForeman({
       task, cwd, slug, prompt, env: deps.env, herdr: backend(here(flag)), git: git(), which: deps.which, config: config(), paths: deps.paths,
       homedir: deps.homedir, exists: deps.exists, spawnDetached: deps.spawnDetached, attach: deps.attach, sleep: deps.sleep,
-      foremanCmd: deps.foremanCmd, writeFile: deps.writeFile, mkdir: deps.mkdir, report: (m) => deps.stdout.write(`${m}\n`),
+      foremanCmd: deps.foremanCmd, writeFile: deps.writeFile, mkdir: deps.mkdir, readdir: deps.readdir, readFile: deps.readFile, report: (m) => deps.stdout.write(`${m}\n`),
       progress: typeof deps.progress === 'function' ? deps.progress : deps.progress ? (m) => deps.stdout.write(`  ${m}\n`) : undefined,
       platform: deps.platform, prefs,
     }),
@@ -659,6 +671,12 @@ export async function main(argv, deps) {
           }
         }
         return res.ok || quiet ? 0 : 1;
+      }
+      case 'skills': {
+        const skills = await ops.skills({ cwd: r.flags['--cwd'] ?? deps.cwd });
+        print({ skills }, (v) => stdout.write(`${formatSkills(v.skills, ui)}
+`));
+        return 0;
       }
       case 'agents':
         print(await ops.inventory({ versions: !r.flags['--quick'] }), (v) => stdout.write(`${fmt.formatAgents(v, ui)}\n`));
