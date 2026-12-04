@@ -6,7 +6,7 @@
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex, TextareaState, Textarea } from "gpui-base";
 import { run, props, closeOverlay, theme, spaces, focused, panes, terminals, notify, exec, hc, pickFolder, readTextFile, writeTextFile, home, shared, setShared, settings, window } from "herdr";
-import { chooseFolder, folderChoices, promptFolder, sameFolder, startArgv, windowsShell } from "./folder.js";
+import { chooseFolder, folderChoices, matchingSkills, promptFolder, sameFolder, skillMention, startArgv, windowsShell } from "./folder.js";
 
 // Filled in by "foreman setup" with this machine's node and foreman paths.
 const NODE = "__NODE__";
@@ -52,6 +52,7 @@ export default class Foreman extends View {
     this.menu = null;         // which pill's choices are open: "leader" or "branch"
     this.recent = [];
     this.files = null;        // tracked files of the folder, for @ hints
+    this.skills = { items: null, loading: false };
     this.drafted = null;      // what the draft file holds now (null: no file)
     this.compact = false;     // the dialog is narrower than COMPACT_WIDTH
     // Where the prompt was opened from, kept even if focus moves while typing.
@@ -67,7 +68,7 @@ export default class Foreman extends View {
     this.launcher = null;
     this.saving = Promise.resolve();
 
-    this.input = TextareaState.new({ placeholder: "What should be done? Point at files with @name.", rows: ROWS });
+    this.input = TextareaState.new({ placeholder: "What should be done? Use @file or /skill.", rows: ROWS });
     this.input.on("change", (_e, cx) => { this.text = this.input.value(); cx.notify(); });
     // The box's border turns accent while it has the keyboard; the state knows, the frame does not.
     this.inputFocused = true;
@@ -108,6 +109,7 @@ export default class Foreman extends View {
     this.base = null;
     this.branches = null;
     this.files = null;
+    this.skills = { items: null, loading: false };
     if (this.menu === "branch" || this.menu === "folder") this.menu = null;
     this.acx.notify();
     const problem = await this.check();
@@ -198,6 +200,35 @@ export default class Foreman extends View {
     if (!this.files) { this.acx.spawn(async (cx) => { await this.loadFiles(); cx.notify(); }); return []; }
     const q = word.toLowerCase();
     return this.files.filter((f) => f.toLowerCase().includes(q)).slice(0, HINTS);
+  }
+
+  skillHints(word) {
+    if (word === null || !this.where) return [];
+    const cache = this.skills;
+    if (cache.items) return matchingSkills(cache.items, word, HINTS);
+    if (cache.loading) return [];
+    cache.loading = true;
+    const where = this.where;
+    this.acx.spawn(async (cx) => {
+      const r = await exec(NODE, [BIN, "skills", "--json", "--cwd", where]).catch(() => null);
+      if (this.skills !== cache) return;
+      cache.items = [];
+      try {
+        const items = r?.code === 0 ? JSON.parse(r.stdout)?.skills : null;
+        if (Array.isArray(items)) cache.items = items.filter((item) => typeof item?.name === "string");
+      } catch { /* Older foreman may not support skills. */ }
+      cx.notify();
+    });
+    return [];
+  }
+
+  pickSkill(name) {
+    const word = skillMention(this.text);
+    if (word === null) return;
+    const text = `${this.text.slice(0, -word.length - 1)}/${name} `;
+    this.input.set_value(text);
+    this.text = text;
+    this.input.focus();
   }
 
   pick(file) {
@@ -374,6 +405,8 @@ export default class Foreman extends View {
 
     const branch = this.branch();
     const hints = this.hints();
+    const skillWord = skillMention(this.text);
+    const skillHints = this.skillHints(skillWord);
     // The dialog's height comes from mod.json. The header and the buttons keep
     // their place; what is between them (mid) takes the rest and scrolls. A scroll
     // area has no height of its own, so mid must be given one: flex_1 in a full-height body.
@@ -451,11 +484,21 @@ export default class Foreman extends View {
       .child(Textarea.new(this.input).w_full().p(12).rounded(10).border_1().border_color(this.inputFocused ? t.accent : t.border)
         .bg(t.background).text_size(12.8).text_color(t.foreground))
       .child(h_flex().items_center().px(2)
-        .child(div().flex_1().text_size(11).text_color(t.dim).child(mention(this.text) !== null ? "Pick a file below, or keep typing." : "Type @ to point at a file."))
+        .child(div().flex_1().text_size(11).text_color(t.dim).child(mention(this.text) !== null ? "Pick a file below, or keep typing."
+          : skillHints.length ? "Pick a skill or command below, or keep typing." : "Type @ for files or / for skills and commands."))
         .child(div().text_size(11).text_color(t.dim).child(`${chars} chars · ${lines} ${lines === 1 ? "line" : "lines"}`))));
 
     if (hints.length) {
       mid.child(h_flex().flex_shrink_0().flex_wrap().gap(6).children(hints.map((f, i) => chip(`fm-hint-${i}`, `@${f}`, t.accent, () => this.pick(f)))));
+    } else if (skillHints.length) {
+      mid.child(v_flex().flex_shrink_0().gap(6).children(skillHints.map(({ name, agent, description }, i) =>
+        tall(v_flex().id(`fm-skill-${i}`)).w_full().gap(2).px(compact ? 14 : 10).py(compact ? 8 : 4)
+          .rounded(8).bg(t.raised).border_1().border_color(t.border).cursor_pointer()
+          .hover((s) => s.bg(t.hover)).on_click(() => this.pickSkill(name))
+          .child(h_flex().items_center().gap(6)
+            .child(div().min_w(0).truncate().text_size(11.5).text_color(t.accent).child(`/${name}`))
+            .child(div().flex_shrink_0().rounded_full().px(6).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(agent)))
+          .children(description ? [div().min_w(0).truncate().text_size(11).text_color(t.dim).child(description)] : []))));
     } else if (!this.text && this.recent.length) {
       mid.child(v_flex().flex_shrink_0().gap(6)
         .child(div().text_size(11).text_color(t.dim).child("Recent"))
