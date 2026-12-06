@@ -8,7 +8,7 @@
 
 [Quickstart](#quickstart) · [Safety](#safety) · [Why foreman](#why-foreman) · [Examples](docs/examples.md) · [FAQ](docs/faq.md)
 
-<p align="center"><img src="https://raw.githubusercontent.com/Kvmyk/herdr-foreman/assets/demo.gif" alt="foreman splits a task across claude, codex and opencode in herdr panes" width="100%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/Kvmyk/herdr-foreman/assets/demo-desktop.gif" alt="In the Herdr app, foreman takes one task with an @file and a /skill, and its leader splits it across claude, codex and opencode, each in its own worktree" width="100%"></p>
 
 ## Quickstart
 
@@ -146,9 +146,7 @@ If the Herdr desktop app is installed (its folder is `~/.config/herdr-app`, on W
 
 In the app, open a terminal in your project folder and press **Ctrl+Shift+Y**. A prompt opens:
 
-<!-- Screenshot of the desktop prompt goes here. Put desktop-prompt.png on the `assets` branch, then replace this comment with:
-<p align="center"><img src="https://raw.githubusercontent.com/Kvmyk/herdr-foreman/assets/desktop-prompt.png" alt="The foreman prompt in the Herdr app: folder, task box, two options, Start" width="70%"></p>
--->
+<p align="center"><img src="https://raw.githubusercontent.com/Kvmyk/herdr-foreman/assets/desktop-prompt.png" alt="The foreman prompt in the Herdr app: folder, task box with an @file and skill suggestions for /sec, three options, Start" width="70%"></p>
 
 - **Desktop prompt, keys:** `Enter` adds a line, `Ctrl+Enter` (`Cmd+Enter` on a Mac) or the Start button starts, `Esc` cancels. What you typed is kept as a draft when you cancel and comes back the next time.
 - **Desktop prompt, `@`:** type `@` and part of a file name to get a list of files of your project; click one to insert it.
@@ -218,7 +216,7 @@ Changes are listed in [CHANGELOG.md](CHANGELOG.md). To contribute, read [CONTRIB
 
 ## Media
 
-The logo, the banners and the demo GIF are original and covered by the same license. The images in this README live on the [`assets`](https://github.com/Kvmyk/herdr-foreman/tree/assets) branch. The demo GIF follows foreman's real flow and command names, but its repository, findings and commit ids are made up. A recording of a real run is planned.
+The logo, the banners, the demo GIF and the prompt picture are original and covered by the same license. The images in this README live on the [`assets`](https://github.com/Kvmyk/herdr-foreman/tree/assets) branch. The demo GIF and the prompt picture recreate the Herdr app window and follow foreman's real prompt, flow and command names, but the repository, files, skills, findings and commit ids in them are made up. A recording of a real run is planned.
 
 ## Third-party data
 
