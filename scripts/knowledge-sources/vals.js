@@ -45,7 +45,12 @@ const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
 
 export function parseVals(html, page) {
   const view = benchmarkView(html);
-  if (view.metadata.slug !== page) fail(`vals: page ${page} holds ${view.metadata.slug}`);
+  // A page may redirect to a new version of its benchmark (vibe-code -> vibe-code-v1-1-1,
+  // metadata.version 1.1.1); its scores are named with that version so they never mix.
+  const { version } = view.metadata;
+  const versioned = typeof version === 'string' && /^\d+(\.\d+)*$/.test(version) && view.metadata.slug === `${page}-v${version.replaceAll('.', '-')}`;
+  if (view.metadata.slug !== page && !versioned) fail(`vals: page ${page} holds ${view.metadata.slug}`);
+  const benchmark = versioned ? `${BENCHMARKS[page]}-v${version}` : BENCHMARKS[page];
   const updated = isoDay(view.metadata.updated) ?? fail(`vals: bad updated date ${view.metadata.updated}`);
   const entries = Object.entries(view.tasks.overall);
   if (!entries.length) fail(`vals ${page}: no results`);
@@ -63,7 +68,7 @@ export function parseVals(html, page) {
     const bare = suffix && id.toLowerCase().endsWith(suffix) ? id.slice(0, -suffix.length) : id;
     const { model, effort } = normaliseModel(bare);
     return {
-      source: 'vals', benchmark: BENCHMARKS[page], model, vendor: vendorFor(model, e.provider ?? id.split('/')[0]),
+      source: 'vals', benchmark, model, vendor: vendorFor(model, e.provider ?? id.split('/')[0]),
       harness: harnessKind(label), effort: effortWord(e.reasoning_effort ?? '') ?? effort,
       score: percent(e.accuracy, `vals ${page} ${id}`), unit: '%',
       date: isoDay(e.run_date) ?? updated, category: null,

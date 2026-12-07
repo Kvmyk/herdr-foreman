@@ -10,6 +10,12 @@ const p = {
 };
 const NOW = Date.parse('2026-11-07T12:00:00Z');
 const HOUR = 3600 * 1000;
+const DAY = 24 * HOUR;
+// Dates after the builtin knowledge, whatever day the weekly refresh last wrote into it.
+const dayAfterBuiltin = (n) => new Date(Date.parse(builtinKnowledge().updated) + n * DAY).toISOString().slice(0, 10);
+const LATER = dayAfterBuiltin(1);
+const LATER2 = dayAfterBuiltin(2);
+const NEWEST_FAMILY = Math.max(...builtinKnowledge().families.map((f) => Date.parse(f.updated)).filter((t) => !Number.isNaN(t)));
 
 function memfs(initial = {}) {
   const files = { ...initial };
@@ -38,22 +44,22 @@ test('uses builtin when no url', async () => {
 
 test('marks old family entries stale', async () => {
   const fs = memfs();
-  const r = await loadKnowledge({ paths: p, ...fs, fetchImpl: noFetch, now: Date.parse('2027-03-01'), offline: true });
+  const r = await loadKnowledge({ paths: p, ...fs, fetchImpl: noFetch, now: NEWEST_FAMILY + 91 * DAY, offline: true });
   assert.ok(r.knowledge.families.length > 0);
   assert.ok(r.knowledge.families.every((f) => f.stale === true));
 });
 
 test('remote newer replaces builtin and is cached', async () => {
   const fs = memfs();
-  const remote = { updated: '2026-12-01', categories: ['a'], rules: [], harnesses: {}, families: [] };
+  const remote = { updated: LATER, categories: ['a'], rules: [], harnesses: {}, families: [] };
   const fetchImpl = async (url) => {
     if (url.includes('models.dev')) return { ok: true, json: async () => ({}) };
     return { ok: true, json: async () => remote };
   };
   const r = await loadKnowledge({ paths: p, ...fs, fetchImpl, now: NOW, knowledgeUrl: 'https://x/agents.json' });
   assert.equal(r.source, 'remote');
-  assert.equal(r.knowledge.updated, '2026-12-01');
-  assert.equal(JSON.parse(fs.files[p.knowledgeCache]).data.updated, '2026-12-01');
+  assert.equal(r.knowledge.updated, LATER);
+  assert.equal(JSON.parse(fs.files[p.knowledgeCache]).data.updated, LATER);
 });
 
 test('remote older than builtin is ignored', async () => {
@@ -64,7 +70,7 @@ test('remote older than builtin is ignored', async () => {
 });
 
 test('remote fetched at most daily', async () => {
-  const cached = { fetchedAt: NOW - 2 * HOUR, data: { updated: '2026-12-01', categories: ['a'], rules: [], harnesses: {}, families: [] } };
+  const cached = { fetchedAt: NOW - 2 * HOUR, data: { updated: LATER, categories: ['a'], rules: [], harnesses: {}, families: [] } };
   const devCache = { fetchedAt: NOW - 2 * HOUR, index: {} };
   const fs = memfs({ [p.knowledgeCache]: JSON.stringify(cached), [p.modelsDevCache]: JSON.stringify(devCache) });
   const r = await loadKnowledge({ paths: p, ...fs, fetchImpl: noFetch, now: NOW, knowledgeUrl: 'https://x/agents.json' });
@@ -123,16 +129,16 @@ test('builtin knowledge/agents.json passes validation', () => {
 });
 
 test('validateKnowledge names each problem', () => {
-  const base = { updated: '2026-12-01', categories: ['bugfix'], rules: [], harnesses: { pi: { sources: ['nope'] } }, sources: { a: 'https://a' }, families: [] };
+  const base = { updated: LATER, categories: ['bugfix'], rules: [], harnesses: { pi: { sources: ['nope'] } }, sources: { a: 'https://a' }, families: [] };
   assert.deepEqual(validateKnowledge(base), ['harness pi: source nope is not in sources']);
   const errors = validateKnowledge({
     ...base,
     updated: 'yesterday',
     harnesses: {},
     families: [
-      { id: 'x', match: '(', updated: '2026-12-01' },
+      { id: 'x', match: '(', updated: LATER },
       { id: 'x', match: 'x', updated: 'soon', auto: 'yes' },
-      { id: 'new', match: 'new', updated: '2026-12-01', tendencies: [], sources: [], auto: true },
+      { id: 'new', match: 'new', updated: LATER, tendencies: [], sources: [], auto: true },
     ],
   });
   assert.ok(errors.includes('updated is not a YYYY-MM-DD date'));
@@ -142,12 +148,12 @@ test('validateKnowledge names each problem', () => {
   assert.ok(errors.includes('family x: auto is not true or false'));
   assert.ok(!errors.some((e) => e.startsWith('family new')));
   assert.deepEqual(validateKnowledge([]), ['knowledge is not a JSON object']);
-  assert.ok(validateKnowledge({ updated: '2026-12-01' }).includes('families is not a list'));
+  assert.ok(validateKnowledge({ updated: LATER }).includes('families is not a list'));
 });
 
 test('invalid remote knowledge is rejected with a warning', async () => {
   const fs = memfs();
-  const remote = { updated: '2026-12-01', categories: ['a'], rules: [], harnesses: {}, families: [{ id: 'bad', match: '[', updated: '2026-12-01' }] };
+  const remote = { updated: LATER, categories: ['a'], rules: [], harnesses: {}, families: [{ id: 'bad', match: '[', updated: LATER }] };
   const fetchImpl = async (url) => ({ ok: true, json: async () => (url.includes('models.dev') ? {} : remote) });
   const r = await loadKnowledge({ paths: p, ...fs, fetchImpl, now: NOW, knowledgeUrl: 'https://x/agents.json' });
   assert.equal(r.source, 'builtin');
@@ -159,11 +165,11 @@ test('remote families merge by id with the builtin ones; remote rules replace', 
   const fs = memfs();
   const remote = {
     ...builtinKnowledge(),
-    updated: '2026-12-01',
+    updated: LATER,
     rules: ['only rule'],
     families: [
-      { id: 'grok', match: 'grok', updated: '2026-12-01', tendencies: ['new data'] },
-      { id: 'newfam', match: 'newfam', updated: '2026-12-01', tendencies: [], sources: [], auto: true },
+      { id: 'grok', match: 'grok', updated: LATER, tendencies: ['new data'] },
+      { id: 'newfam', match: 'newfam', updated: LATER, tendencies: [], sources: [], auto: true },
     ],
   };
   const fetchImpl = async (url) => ({ ok: true, json: async () => (url.includes('models.dev') ? {} : remote) });
@@ -208,7 +214,7 @@ test('a family without a usable date counts as stale', async () => {
 });
 
 test('invalid cached knowledge is not used', async () => {
-  const cached = { fetchedAt: NOW, data: { ...builtinKnowledge(), updated: '2026-12-01', families: [{ id: 'grok', match: 'grok', updated: 'unknown' }] } };
+  const cached = { fetchedAt: NOW, data: { ...builtinKnowledge(), updated: LATER, families: [{ id: 'grok', match: 'grok', updated: 'unknown' }] } };
   const fs = memfs({ [p.knowledgeCache]: JSON.stringify(cached), [p.modelsDevCache]: JSON.stringify({ fetchedAt: NOW, index: {} }) });
   const r = await loadKnowledge({ paths: p, ...fs, fetchImpl: noFetch, now: NOW, knowledgeUrl: 'https://x/agents.json' });
   assert.equal(r.source, 'builtin');
@@ -216,17 +222,17 @@ test('invalid cached knowledge is not used', async () => {
 });
 
 test('force skips the daily caches', async () => {
-  const cached = { fetchedAt: NOW - 2 * HOUR, data: { updated: '2026-12-01', categories: ['a'], rules: [], harnesses: {}, families: [] } };
+  const cached = { fetchedAt: NOW - 2 * HOUR, data: { updated: LATER, categories: ['a'], rules: [], harnesses: {}, families: [] } };
   const devCache = { fetchedAt: NOW - 2 * HOUR, index: {} };
   const fs = memfs({ [p.knowledgeCache]: JSON.stringify(cached), [p.modelsDevCache]: JSON.stringify(devCache) });
   const urls = [];
   const fetchImpl = async (url) => {
     urls.push(url);
-    return { ok: true, json: async () => (url.includes('models.dev') ? {} : { ...cached.data, updated: '2026-12-02' }) };
+    return { ok: true, json: async () => (url.includes('models.dev') ? {} : { ...cached.data, updated: LATER2 }) };
   };
   const r = await loadKnowledge({ paths: p, ...fs, fetchImpl, now: NOW, knowledgeUrl: 'https://x/agents.json', force: true });
   assert.equal(r.source, 'remote');
-  assert.equal(r.knowledge.updated, '2026-12-02');
+  assert.equal(r.knowledge.updated, LATER2);
   assert.equal(urls.length, 2);
 });
 

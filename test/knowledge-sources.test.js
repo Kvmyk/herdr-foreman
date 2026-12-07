@@ -598,6 +598,23 @@ test('vals: three boards; harness suffixes mapped, runs in foreign harnesses dro
   assert.deepEqual([opus.score, opus.rank, opus.date, opus.vendor], [65.152, 1, '2026-11-09', 'anthropic']);
 });
 
+test('vals: a page that moved to a new version of its benchmark names the scores with that version', async () => {
+  const url = 'https://www.vals.ai/benchmarks/vibe-code';
+  const html = fixture('vals-vibe-code.html').toString();
+  const slug = (s) => `&quot;slug&quot;:[0,&quot;${s}&quot;]`;
+  const version = (v) => `&quot;version&quot;:[0,&quot;${v}&quot;]`;
+  const moved = html.replace(slug('vibe-code'), slug('vibe-code-v1-1-1')).replace(version('1.1'), version('1.1.1'));
+  assert.equal(moved.includes(version('1.1.1')), true);
+  const { records, status } = await read('vals', { [url]: moved });
+  assert.equal(status.ok, true);
+  assert.ok(find(records, { benchmark: 'vibe-code-bench-v1.1.1' }).length > 0);
+  assert.equal(find(records, { benchmark: 'vibe-code-bench' }).length, 0);
+  // The slug names a version the metadata does not (1.1): another page, refused.
+  const unversioned = html.replace(slug('vibe-code'), slug('vibe-code-v1-1-1'));
+  const other = await read('vals', { [url]: unversioned });
+  assert.deepEqual([other.records, other.status.ok], [[], false]);
+});
+
 test('vals: an unexpected shape gives ok false, never a wrong number', async () => {
   const url = 'https://www.vals.ai/benchmarks/vibe-code';
   const html = fixture('vals-vibe-code.html').toString();

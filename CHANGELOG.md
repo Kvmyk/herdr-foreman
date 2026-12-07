@@ -6,6 +6,11 @@ Convention: each release section starts with a highlight of 1-2 lines saying wha
 
 ## [Unreleased]
 
+### Fixed
+
+- The weekly knowledge refresh no longer fails its tests once the date it writes passes the dates the tests assumed were in the future.
+- Vals AI scores are read again after its Vibe Code Bench page moved to version 1.1.1; they are named `vibe-code-bench-v1.1.1`, so scores from different versions never mix.
+
 ## [0.16.0] - 2026-12-04
 
 Point a task at your skills and agent commands with `/name`, and the leader keeps approvals, deliveries and failing checks on record, so an interrupted run picks up where it stopped.
