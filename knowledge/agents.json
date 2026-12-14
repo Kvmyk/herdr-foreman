@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-07",
+  "updated": "2026-12-14",
   "note": "Every claim here is a dated fact from a renewable third-party source, written by scripts/refresh-knowledge.js; a source that stops updating is dropped. The facts stay under each source's own licence, not this repository's MIT licence: sourceMeta lists per source the licence, creator, citation and how the data was modified (CC BY 4.0: https://creativecommons.org/licenses/by/4.0/). The user's own journal outweighs this file once a category has trusted stats.",
   "categories": ["analysis", "security-audit", "testing", "bugfix", "feature", "refactor", "test-writing", "docs"],
   "rules": [
@@ -34,16 +34,16 @@
       "permissions": "Asks by default. --permission-mode acceptEdits|auto|bypassPermissions|manual|dontAsk|plan; --dangerously-skip-permissions.",
       "notes": "",
       "sources": ["claude-permissions"],
-      "release": {"version":"2.1.337","date":"2026-12-04","source":"npm"},
+      "release": {"version":"2.1.346","date":"2026-12-11","source":"npm"},
       "facts": [
-        {"text":"terminal-bench-4.1, claude-fable-5.2 (max): 65.8% (#2 of 57, with Claude Code, 2026-11-09)","benchmark":"terminal-bench-4.1","model":"claude-fable-5.2","effort":"max","score":65.76,"unit":"%","rank":2,"of":57,"harness":"claude","category":null,"date":"2026-11-09","source":"tbench"},
-        {"text":"terminal-bench-4.1, claude-opus-5.5 (max): 65.8% (#2 of 57, with Claude Code, 2026-09-22)","benchmark":"terminal-bench-4.1","model":"claude-opus-5.5","effort":"max","score":65.76,"unit":"%","rank":2,"of":57,"harness":"claude","category":null,"date":"2026-09-22","source":"tbench"},
-        {"text":"terminal-bench-4.1, claude-sonnet-5.5 (max): 63.9% (#5 of 57, with Claude Code, 2026-09-28)","benchmark":"terminal-bench-4.1","model":"claude-sonnet-5.5","effort":"max","score":63.94,"unit":"%","rank":5,"of":57,"harness":"claude","category":null,"date":"2026-09-28","source":"tbench"},
-        {"text":"terminal-bench-4.1, kimi-k3.1-pro (max): 59.7% (#11 of 57, with Claude Code, 2026-10-24)","benchmark":"terminal-bench-4.1","model":"kimi-k3.1-pro","effort":"max","score":59.7,"unit":"%","rank":11,"of":57,"harness":"claude","category":null,"date":"2026-10-24","source":"tbench"},
-        {"text":"terminal-bench-4.1, glm-5.4 (max): 44.2% (#21 of 57, with Claude Code, 2026-12-02)","benchmark":"terminal-bench-4.1","model":"glm-5.4","effort":"max","score":44.24,"unit":"%","rank":21,"of":57,"harness":"claude","category":null,"date":"2026-12-02","source":"tbench"},
-        {"text":"terminal-bench-4.1, claude-haiku-5.5 (max): 40% (#23 of 57, with Claude Code, 2026-10-07)","benchmark":"terminal-bench-4.1","model":"claude-haiku-5.5","effort":"max","score":40,"unit":"%","rank":23,"of":57,"harness":"claude","category":null,"date":"2026-10-07","source":"tbench"},
-        {"text":"terminal-bench-4.1, deepseek-v4.1-flash-1017 (max): 38.5% (#25 of 57, with Claude Code, 2026-10-17)","benchmark":"terminal-bench-4.1","model":"deepseek-v4.1-flash-1017","effort":"max","score":38.48,"unit":"%","rank":25,"of":57,"harness":"claude","category":null,"date":"2026-10-17","source":"tbench"},
-        {"text":"terminal-bench-4.1, qwen3.8-max-0902 (max): 27% (#32 of 57, with Claude Code, 2026-09-02)","benchmark":"terminal-bench-4.1","model":"qwen3.8-max-0902","effort":"max","score":26.97,"unit":"%","rank":32,"of":57,"harness":"claude","category":null,"date":"2026-09-02","source":"tbench"}
+        {"text":"terminal-bench-4.1, claude-fable-5.2 (max): 65.8% (#3 of 59, with Claude Code, 2026-11-09)","benchmark":"terminal-bench-4.1","model":"claude-fable-5.2","effort":"max","score":65.76,"unit":"%","rank":3,"of":59,"harness":"claude","category":null,"date":"2026-11-09","source":"tbench"},
+        {"text":"terminal-bench-4.1, claude-opus-5.5 (max): 65.8% (#3 of 59, with Claude Code, 2026-09-22)","benchmark":"terminal-bench-4.1","model":"claude-opus-5.5","effort":"max","score":65.76,"unit":"%","rank":3,"of":59,"harness":"claude","category":null,"date":"2026-09-22","source":"tbench"},
+        {"text":"terminal-bench-4.1, claude-sonnet-5.5 (max): 63.9% (#6 of 59, with Claude Code, 2026-09-28)","benchmark":"terminal-bench-4.1","model":"claude-sonnet-5.5","effort":"max","score":63.94,"unit":"%","rank":6,"of":59,"harness":"claude","category":null,"date":"2026-09-28","source":"tbench"},
+        {"text":"terminal-bench-4.1, kimi-k3.1-pro (max): 59.7% (#12 of 59, with Claude Code, 2026-10-24)","benchmark":"terminal-bench-4.1","model":"kimi-k3.1-pro","effort":"max","score":59.7,"unit":"%","rank":12,"of":59,"harness":"claude","category":null,"date":"2026-10-24","source":"tbench"},
+        {"text":"terminal-bench-4.1, glm-5.4 (max): 44.2% (#23 of 59, with Claude Code, 2026-12-02)","benchmark":"terminal-bench-4.1","model":"glm-5.4","effort":"max","score":44.24,"unit":"%","rank":23,"of":59,"harness":"claude","category":null,"date":"2026-12-02","source":"tbench"},
+        {"text":"terminal-bench-4.1, claude-haiku-5.5 (max): 40% (#25 of 59, with Claude Code, 2026-10-07)","benchmark":"terminal-bench-4.1","model":"claude-haiku-5.5","effort":"max","score":40,"unit":"%","rank":25,"of":59,"harness":"claude","category":null,"date":"2026-10-07","source":"tbench"},
+        {"text":"terminal-bench-4.1, deepseek-v4.1-flash-1017 (max): 38.5% (#27 of 59, with Claude Code, 2026-10-17)","benchmark":"terminal-bench-4.1","model":"deepseek-v4.1-flash-1017","effort":"max","score":38.48,"unit":"%","rank":27,"of":59,"harness":"claude","category":null,"date":"2026-10-17","source":"tbench"},
+        {"text":"terminal-bench-4.1, qwen3.8-max-0902 (max): 27% (#34 of 59, with Claude Code, 2026-09-02)","benchmark":"terminal-bench-4.1","model":"qwen3.8-max-0902","effort":"max","score":26.97,"unit":"%","rank":34,"of":59,"harness":"claude","category":null,"date":"2026-09-02","source":"tbench"}
       ]
     },
     "codex": {
@@ -52,11 +52,11 @@
       "permissions": "Sandbox read-only|workspace-write|danger-full-access plus approval policies; default on-request.",
       "notes": "",
       "sources": ["codex-docs"],
-      "release": {"version":"0.174.0","date":"2026-12-04","source":"npm"},
+      "release": {"version":"0.177.4","date":"2026-12-12","source":"npm"},
       "facts": [
-        {"text":"terminal-bench-4.1, gpt-6.2-astra (max): 62.1% (#6 of 57, with Codex CLI, 2026-11-17)","benchmark":"terminal-bench-4.1","model":"gpt-6.2-astra","effort":"max","score":62.12,"unit":"%","rank":6,"of":57,"harness":"codex","category":null,"date":"2026-11-17","source":"tbench"},
-        {"text":"webdev-arena, gpt-5.6-sol (xhigh): 1615.8 elo (#37 of 151, with Codex CLI, 2026-12-04)","benchmark":"webdev-arena","model":"gpt-5.6-sol","effort":"xhigh","score":1615.8,"unit":"elo","rank":37,"of":151,"harness":"codex","category":null,"date":"2026-12-04","source":"lmarena-webdev"},
-        {"text":"webdev-arena, gpt-5.3-codex: 1406.2 elo (#100 of 151, with Codex CLI, 2026-12-04)","benchmark":"webdev-arena","model":"gpt-5.3-codex","score":1406.2,"unit":"elo","rank":100,"of":151,"harness":"codex","category":null,"date":"2026-12-04","source":"lmarena-webdev"}
+        {"text":"terminal-bench-4.1, gpt-6.3-astra (max): 68.2% (#2 of 59, with Codex CLI, 2026-12-11)","benchmark":"terminal-bench-4.1","model":"gpt-6.3-astra","effort":"max","score":68.18,"unit":"%","rank":2,"of":59,"harness":"codex","category":null,"date":"2026-12-11","source":"tbench"},
+        {"text":"webdev-arena, gpt-5.6-sol (xhigh): 1615.6 elo (#41 of 155, with Codex CLI, 2026-12-13)","benchmark":"webdev-arena","model":"gpt-5.6-sol","effort":"xhigh","score":1615.6,"unit":"elo","rank":41,"of":155,"harness":"codex","category":null,"date":"2026-12-13","source":"lmarena-webdev"},
+        {"text":"webdev-arena, gpt-5.3-codex: 1406.4 elo (#104 of 155, with Codex CLI, 2026-12-13)","benchmark":"webdev-arena","model":"gpt-5.3-codex","score":1406.4,"unit":"elo","rank":104,"of":155,"harness":"codex","category":null,"date":"2026-12-13","source":"lmarena-webdev"}
       ]
     },
     "opencode": {
@@ -74,7 +74,7 @@
       "notes": "",
       "sources": ["gemini-migration", "agy-headless"],
       "facts": [
-        {"text":"terminal-bench-4.1, gemini-4-carbon (high): 64.6% (#4 of 57, with Antigravity CLI, 2026-10-28)","benchmark":"terminal-bench-4.1","model":"gemini-4-carbon","effort":"high","score":64.55,"unit":"%","rank":4,"of":57,"harness":"agy","category":null,"date":"2026-10-28","source":"tbench"}
+        {"text":"terminal-bench-4.1, gemini-4-carbon (high): 64.6% (#5 of 59, with Antigravity CLI, 2026-10-28)","benchmark":"terminal-bench-4.1","model":"gemini-4-carbon","effort":"high","score":64.55,"unit":"%","rank":5,"of":59,"harness":"agy","category":null,"date":"2026-10-28","source":"tbench"}
       ]
     },
     "gemini": {
@@ -83,7 +83,7 @@
       "permissions": "",
       "notes": "",
       "sources": ["gemini-migration"],
-      "release": {"version":"0.72.1","date":"2026-12-07","source":"npm"}
+      "release": {"version":"0.73.0","date":"2026-12-08","source":"npm"}
     },
     "pi": {
       "strengths": [],
@@ -91,7 +91,7 @@
       "permissions": "",
       "notes": "",
       "sources": [],
-      "release": {"version":"1.8.0","date":"2026-12-03","source":"npm"}
+      "release": {"version":"1.10.0","date":"2026-12-11","source":"npm"}
     }
   },
   "families": [
@@ -99,11 +99,11 @@
       "id": "gpt-codex",
       "match": "gpt-[0-9.]+-codex",
       "vendor": "openai",
-      "tendencies": ["webdev-arena, gpt-5.3-codex: 1406.2 elo (#100 of 151, with Codex CLI, 2026-12-04)"],
-      "updated": "2026-12-04",
+      "tendencies": ["webdev-arena, gpt-5.3-codex: 1406.4 elo (#104 of 155, with Codex CLI, 2026-12-13)"],
+      "updated": "2026-12-13",
       "sources": ["lmarena-webdev"],
       "facts": [
-        {"text":"webdev-arena, gpt-5.3-codex: 1406.2 elo (#100 of 151, with Codex CLI, 2026-12-04)","benchmark":"webdev-arena","model":"gpt-5.3-codex","score":1406.2,"unit":"elo","rank":100,"of":151,"harness":"codex","category":null,"date":"2026-12-04","source":"lmarena-webdev"}
+        {"text":"webdev-arena, gpt-5.3-codex: 1406.4 elo (#104 of 155, with Codex CLI, 2026-12-13)","benchmark":"webdev-arena","model":"gpt-5.3-codex","score":1406.4,"unit":"elo","rank":104,"of":155,"harness":"codex","category":null,"date":"2026-12-13","source":"lmarena-webdev"}
       ],
       "latest": {"id":"gpt-5.3-codex","date":"2026-02-05"}
     },
@@ -111,20 +111,20 @@
       "id": "gpt",
       "match": "gpt-[0-9]",
       "vendor": "openai",
-      "tendencies": ["terminal-bench-4.1, gpt-6.2-astra (max): 62.1% (#6 of 57, with Codex CLI, 2026-11-17)", "livebench-coding, gpt-6.2-astra: 91.9% (#1 of 45, 2026-11-06)", "webdev-arena, gpt-6.2-astra (max): 1771.3 elo (#4 of 151, 2026-12-04)", "livebench-long-agentic, gpt-6-astra: 74.7% (#3 of 45, 2026-11-06)", "vals-terminal-bench-4, gpt-6.2-astra: 63.1% (#5 of 71, 2026-12-02)", "agent-arena-rank, gpt-6-astra (max): #5 of 71 (2026-12-04)"],
-      "updated": "2026-12-07",
-      "sources": ["tbench", "livebench", "lmarena-webdev", "vals", "lmarena-agent", "epoch"],
+      "tendencies": ["terminal-bench-4.1, gpt-6.3-astra (max): 68.2% (#2 of 59, with Codex CLI, 2026-12-11)", "webdev-arena, gpt-6.3-astra (max): 1951.3 elo (#1 of 155, 2026-12-13)", "vals-terminal-bench-4, gpt-6.3-astra: 68.7% (#1 of 74, 2026-12-09)", "vibe-code-bench-v1.1.1, gpt-6.3-astra: 85.2% (#1 of 56, 2026-12-11)", "livebench-coding, gpt-6.2-astra: 91.9% (#1 of 47, 2026-11-06)", "agent-arena-rank, gpt-6.3-astra (max): #2 of 70 (2026-12-12)"],
+      "updated": "2026-12-13",
+      "sources": ["tbench", "lmarena-webdev", "vals", "livebench", "lmarena-agent"],
       "facts": [
-        {"text":"terminal-bench-4.1, gpt-6.2-astra (max): 62.1% (#6 of 57, with Codex CLI, 2026-11-17)","benchmark":"terminal-bench-4.1","model":"gpt-6.2-astra","effort":"max","score":62.12,"unit":"%","rank":6,"of":57,"harness":"codex","category":null,"date":"2026-11-17","source":"tbench"},
-        {"text":"livebench-coding, gpt-6.2-astra: 91.9% (#1 of 45, 2026-11-06)","benchmark":"livebench-coding","model":"gpt-6.2-astra","score":91.9,"unit":"%","rank":1,"of":45,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"},
-        {"text":"webdev-arena, gpt-6.2-astra (max): 1771.3 elo (#4 of 151, 2026-12-04)","benchmark":"webdev-arena","model":"gpt-6.2-astra","effort":"max","score":1771.3,"unit":"elo","rank":4,"of":151,"harness":null,"category":null,"date":"2026-12-04","source":"lmarena-webdev"},
-        {"text":"livebench-long-agentic, gpt-6-astra: 74.7% (#3 of 45, 2026-11-06)","benchmark":"livebench-long-agentic","model":"gpt-6-astra","score":74.7,"unit":"%","rank":3,"of":45,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"},
-        {"text":"vals-terminal-bench-4, gpt-6.2-astra: 63.1% (#5 of 71, 2026-12-02)","benchmark":"vals-terminal-bench-4","model":"gpt-6.2-astra","score":63.131,"unit":"%","rank":5,"of":71,"harness":null,"category":null,"date":"2026-12-02","source":"vals"},
-        {"text":"agent-arena-rank, gpt-6-astra (max): #5 of 71 (2026-12-04)","benchmark":"agent-arena-rank","model":"gpt-6-astra","effort":"max","score":null,"unit":null,"rank":5,"of":71,"harness":null,"category":null,"date":"2026-12-04","source":"lmarena-agent"},
-        {"text":"frontierswe, gpt-6-astra (max): 65.5% (#2 of 27, 2026-12-07)","benchmark":"frontierswe","model":"gpt-6-astra","effort":"max","score":65.5,"unit":"%","rank":2,"of":27,"harness":null,"category":null,"date":"2026-12-07","source":"epoch"},
-        {"text":"vibe-code-bench-v1.1.1, gpt-6.2-sol: 79.5% (#4 of 52, 2026-12-03)","benchmark":"vibe-code-bench-v1.1.1","model":"gpt-6.2-sol","score":79.483,"unit":"%","rank":4,"of":52,"harness":null,"category":null,"date":"2026-12-03","source":"vals"}
+        {"text":"terminal-bench-4.1, gpt-6.3-astra (max): 68.2% (#2 of 59, with Codex CLI, 2026-12-11)","benchmark":"terminal-bench-4.1","model":"gpt-6.3-astra","effort":"max","score":68.18,"unit":"%","rank":2,"of":59,"harness":"codex","category":null,"date":"2026-12-11","source":"tbench"},
+        {"text":"webdev-arena, gpt-6.3-astra (max): 1951.3 elo (#1 of 155, 2026-12-13)","benchmark":"webdev-arena","model":"gpt-6.3-astra","effort":"max","score":1951.3,"unit":"elo","rank":1,"of":155,"harness":null,"category":null,"date":"2026-12-13","source":"lmarena-webdev"},
+        {"text":"vals-terminal-bench-4, gpt-6.3-astra: 68.7% (#1 of 74, 2026-12-09)","benchmark":"vals-terminal-bench-4","model":"gpt-6.3-astra","score":68.687,"unit":"%","rank":1,"of":74,"harness":null,"category":null,"date":"2026-12-09","source":"vals"},
+        {"text":"vibe-code-bench-v1.1.1, gpt-6.3-astra: 85.2% (#1 of 56, 2026-12-11)","benchmark":"vibe-code-bench-v1.1.1","model":"gpt-6.3-astra","score":85.217,"unit":"%","rank":1,"of":56,"harness":null,"category":null,"date":"2026-12-11","source":"vals"},
+        {"text":"livebench-coding, gpt-6.2-astra: 91.9% (#1 of 47, 2026-11-06)","benchmark":"livebench-coding","model":"gpt-6.2-astra","score":91.9,"unit":"%","rank":1,"of":47,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"},
+        {"text":"agent-arena-rank, gpt-6.3-astra (max): #2 of 70 (2026-12-12)","benchmark":"agent-arena-rank","model":"gpt-6.3-astra","effort":"max","score":null,"unit":null,"rank":2,"of":70,"harness":null,"category":null,"date":"2026-12-12","source":"lmarena-agent"},
+        {"text":"vals-index, gpt-6.3-astra: 71.7% (#1 of 32, 2026-12-12)","benchmark":"vals-index","model":"gpt-6.3-astra","score":71.74,"unit":"%","rank":1,"of":32,"harness":null,"category":null,"date":"2026-12-12","source":"vals"},
+        {"text":"livebench-long-agentic, gpt-6-astra: 74.7% (#3 of 47, 2026-11-06)","benchmark":"livebench-long-agentic","model":"gpt-6-astra","score":74.7,"unit":"%","rank":3,"of":47,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"}
       ],
-      "latest": {"id":"gpt-6-astra-healthcare","date":"2026-11-24"}
+      "latest": {"id":"gpt-6-luna-healthcare","date":"2026-12-11"}
     },
     {
       "id": "gpt-oss",
@@ -138,18 +138,18 @@
       "id": "claude-opus",
       "match": "claude-opus|^opus$",
       "vendor": "anthropic",
-      "tendencies": ["terminal-bench-4.1, claude-opus-5.5 (max): 65.8% (#2 of 57, with Claude Code, 2026-09-22)", "webdev-arena, claude-opus-5.5 (max): 1817.9 elo (#1 of 151, 2026-12-04)", "vals-terminal-bench-4, claude-opus-5.5: 65.2% (#1 of 71, 2026-12-02)", "agent-arena-rank, claude-opus-5.5 (max): #2 of 71 (2026-12-04)", "livebench-long-agentic, claude-opus-5.5: 72.8% (#5 of 45, 2026-11-06)", "vals-index, claude-opus-5.5: 68.7% (#5 of 45, 2026-12-03)"],
-      "updated": "2026-12-07",
+      "tendencies": ["terminal-bench-4.1, claude-opus-5.5 (max): 65.8% (#3 of 59, with Claude Code, 2026-09-22)", "webdev-arena, claude-opus-5.5 (max): 1817.7 elo (#2 of 155, 2026-12-13)", "vals-terminal-bench-4, claude-opus-5.5: 65.2% (#2 of 74, 2026-12-09)", "agent-arena-rank, claude-opus-5.5 (max): #3 of 70 (2026-12-12)", "livebench-long-agentic, claude-opus-5.5: 72.8% (#6 of 47, 2026-11-06)", "vibe-code-bench-v1.1.1, claude-opus-5.5: 78.5% (#8 of 56, 2026-12-11)"],
+      "updated": "2026-12-14",
       "sources": ["tbench", "lmarena-webdev", "vals", "lmarena-agent", "livebench", "epoch"],
       "facts": [
-        {"text":"terminal-bench-4.1, claude-opus-5.5 (max): 65.8% (#2 of 57, with Claude Code, 2026-09-22)","benchmark":"terminal-bench-4.1","model":"claude-opus-5.5","effort":"max","score":65.76,"unit":"%","rank":2,"of":57,"harness":"claude","category":null,"date":"2026-09-22","source":"tbench"},
-        {"text":"webdev-arena, claude-opus-5.5 (max): 1817.9 elo (#1 of 151, 2026-12-04)","benchmark":"webdev-arena","model":"claude-opus-5.5","effort":"max","score":1817.9,"unit":"elo","rank":1,"of":151,"harness":null,"category":null,"date":"2026-12-04","source":"lmarena-webdev"},
-        {"text":"vals-terminal-bench-4, claude-opus-5.5: 65.2% (#1 of 71, 2026-12-02)","benchmark":"vals-terminal-bench-4","model":"claude-opus-5.5","score":65.152,"unit":"%","rank":1,"of":71,"harness":null,"category":null,"date":"2026-12-02","source":"vals"},
-        {"text":"agent-arena-rank, claude-opus-5.5 (max): #2 of 71 (2026-12-04)","benchmark":"agent-arena-rank","model":"claude-opus-5.5","effort":"max","score":null,"unit":null,"rank":2,"of":71,"harness":null,"category":null,"date":"2026-12-04","source":"lmarena-agent"},
-        {"text":"livebench-long-agentic, claude-opus-5.5: 72.8% (#5 of 45, 2026-11-06)","benchmark":"livebench-long-agentic","model":"claude-opus-5.5","score":72.8,"unit":"%","rank":5,"of":45,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"},
-        {"text":"vals-index, claude-opus-5.5: 68.7% (#5 of 45, 2026-12-03)","benchmark":"vals-index","model":"claude-opus-5.5","score":68.703,"unit":"%","rank":5,"of":45,"harness":null,"category":null,"date":"2026-12-03","source":"vals"},
-        {"text":"vibe-code-bench-v1.1.1, claude-opus-5.5: 78.5% (#7 of 52, 2026-12-03)","benchmark":"vibe-code-bench-v1.1.1","model":"claude-opus-5.5","score":78.49,"unit":"%","rank":7,"of":52,"harness":null,"category":null,"date":"2026-12-03","source":"vals"},
-        {"text":"frontierswe, claude-opus-5.5 (max): 62.3% (#4 of 27, 2026-12-07)","benchmark":"frontierswe","model":"claude-opus-5.5","effort":"max","score":62.3,"unit":"%","rank":4,"of":27,"harness":null,"category":null,"date":"2026-12-07","source":"epoch"}
+        {"text":"terminal-bench-4.1, claude-opus-5.5 (max): 65.8% (#3 of 59, with Claude Code, 2026-09-22)","benchmark":"terminal-bench-4.1","model":"claude-opus-5.5","effort":"max","score":65.76,"unit":"%","rank":3,"of":59,"harness":"claude","category":null,"date":"2026-09-22","source":"tbench"},
+        {"text":"webdev-arena, claude-opus-5.5 (max): 1817.7 elo (#2 of 155, 2026-12-13)","benchmark":"webdev-arena","model":"claude-opus-5.5","effort":"max","score":1817.7,"unit":"elo","rank":2,"of":155,"harness":null,"category":null,"date":"2026-12-13","source":"lmarena-webdev"},
+        {"text":"vals-terminal-bench-4, claude-opus-5.5: 65.2% (#2 of 74, 2026-12-09)","benchmark":"vals-terminal-bench-4","model":"claude-opus-5.5","score":65.152,"unit":"%","rank":2,"of":74,"harness":null,"category":null,"date":"2026-12-09","source":"vals"},
+        {"text":"agent-arena-rank, claude-opus-5.5 (max): #3 of 70 (2026-12-12)","benchmark":"agent-arena-rank","model":"claude-opus-5.5","effort":"max","score":null,"unit":null,"rank":3,"of":70,"harness":null,"category":null,"date":"2026-12-12","source":"lmarena-agent"},
+        {"text":"livebench-long-agentic, claude-opus-5.5: 72.8% (#6 of 47, 2026-11-06)","benchmark":"livebench-long-agentic","model":"claude-opus-5.5","score":72.8,"unit":"%","rank":6,"of":47,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"},
+        {"text":"vibe-code-bench-v1.1.1, claude-opus-5.5: 78.5% (#8 of 56, 2026-12-11)","benchmark":"vibe-code-bench-v1.1.1","model":"claude-opus-5.5","score":78.49,"unit":"%","rank":8,"of":56,"harness":null,"category":null,"date":"2026-12-11","source":"vals"},
+        {"text":"frontierswe, claude-opus-5.5 (max): 62.3% (#4 of 27, 2026-12-14)","benchmark":"frontierswe","model":"claude-opus-5.5","effort":"max","score":62.3,"unit":"%","rank":4,"of":27,"harness":null,"category":null,"date":"2026-12-14","source":"epoch"},
+        {"text":"livebench-coding, claude-opus-5.5: 87.1% (#8 of 47, 2026-11-06)","benchmark":"livebench-coding","model":"claude-opus-5.5","score":87.1,"unit":"%","rank":8,"of":47,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"}
       ],
       "latest": {"id":"claude-opus-5-5","date":"2026-09-22"}
     },
@@ -157,18 +157,18 @@
       "id": "claude-sonnet",
       "match": "claude-sonnet|^sonnet$",
       "vendor": "anthropic",
-      "tendencies": ["terminal-bench-4.1, claude-sonnet-5.5 (max): 63.9% (#5 of 57, with Claude Code, 2026-09-28)", "webdev-arena, claude-sonnet-5.5 (xhigh): 1772.2 elo (#3 of 151, 2026-12-04)", "vibe-code-bench-v1.1.1, claude-sonnet-5.5: 80.9% (#2 of 52, 2026-12-03)", "vals-terminal-bench-4, claude-sonnet-5.5: 64.1% (#3 of 71, 2026-12-02)", "vals-index, claude-sonnet-5.5: 69.4% (#2 of 45, 2026-12-03)", "agent-arena-rank, claude-sonnet-5.5 (max): #6 of 71 (2026-12-04)"],
-      "updated": "2026-12-07",
+      "tendencies": ["terminal-bench-4.1, claude-sonnet-5.5 (max): 63.9% (#6 of 59, with Claude Code, 2026-09-28)", "webdev-arena, claude-sonnet-5.5 (xhigh): 1771 elo (#5 of 155, 2026-12-13)", "vibe-code-bench-v1.1.1, claude-sonnet-5.5: 80.9% (#3 of 56, 2026-12-11)", "vals-terminal-bench-4, claude-sonnet-5.5: 64.1% (#4 of 74, 2026-12-09)", "agent-arena-rank, claude-sonnet-5.5 (max): #7 of 70 (2026-12-12)", "vals-index, claude-sonnet-5.5: 69.7% (#4 of 32, 2026-12-12)"],
+      "updated": "2026-12-14",
       "sources": ["tbench", "lmarena-webdev", "vals", "lmarena-agent", "epoch", "livebench"],
       "facts": [
-        {"text":"terminal-bench-4.1, claude-sonnet-5.5 (max): 63.9% (#5 of 57, with Claude Code, 2026-09-28)","benchmark":"terminal-bench-4.1","model":"claude-sonnet-5.5","effort":"max","score":63.94,"unit":"%","rank":5,"of":57,"harness":"claude","category":null,"date":"2026-09-28","source":"tbench"},
-        {"text":"webdev-arena, claude-sonnet-5.5 (xhigh): 1772.2 elo (#3 of 151, 2026-12-04)","benchmark":"webdev-arena","model":"claude-sonnet-5.5","effort":"xhigh","score":1772.2,"unit":"elo","rank":3,"of":151,"harness":null,"category":null,"date":"2026-12-04","source":"lmarena-webdev"},
-        {"text":"vibe-code-bench-v1.1.1, claude-sonnet-5.5: 80.9% (#2 of 52, 2026-12-03)","benchmark":"vibe-code-bench-v1.1.1","model":"claude-sonnet-5.5","score":80.88,"unit":"%","rank":2,"of":52,"harness":null,"category":null,"date":"2026-12-03","source":"vals"},
-        {"text":"vals-terminal-bench-4, claude-sonnet-5.5: 64.1% (#3 of 71, 2026-12-02)","benchmark":"vals-terminal-bench-4","model":"claude-sonnet-5.5","score":64.141,"unit":"%","rank":3,"of":71,"harness":null,"category":null,"date":"2026-12-02","source":"vals"},
-        {"text":"vals-index, claude-sonnet-5.5: 69.4% (#2 of 45, 2026-12-03)","benchmark":"vals-index","model":"claude-sonnet-5.5","score":69.449,"unit":"%","rank":2,"of":45,"harness":null,"category":null,"date":"2026-12-03","source":"vals"},
-        {"text":"agent-arena-rank, claude-sonnet-5.5 (max): #6 of 71 (2026-12-04)","benchmark":"agent-arena-rank","model":"claude-sonnet-5.5","effort":"max","score":null,"unit":null,"rank":6,"of":71,"harness":null,"category":null,"date":"2026-12-04","source":"lmarena-agent"},
-        {"text":"frontierswe, claude-sonnet-5.5 (max): 61.9% (#5 of 27, 2026-12-07)","benchmark":"frontierswe","model":"claude-sonnet-5.5","effort":"max","score":61.9,"unit":"%","rank":5,"of":27,"harness":null,"category":null,"date":"2026-12-07","source":"epoch"},
-        {"text":"livebench-long-agentic, claude-sonnet-5.5: 62.5% (#10 of 45, 2026-11-06)","benchmark":"livebench-long-agentic","model":"claude-sonnet-5.5","score":62.5,"unit":"%","rank":10,"of":45,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"}
+        {"text":"terminal-bench-4.1, claude-sonnet-5.5 (max): 63.9% (#6 of 59, with Claude Code, 2026-09-28)","benchmark":"terminal-bench-4.1","model":"claude-sonnet-5.5","effort":"max","score":63.94,"unit":"%","rank":6,"of":59,"harness":"claude","category":null,"date":"2026-09-28","source":"tbench"},
+        {"text":"webdev-arena, claude-sonnet-5.5 (xhigh): 1771 elo (#5 of 155, 2026-12-13)","benchmark":"webdev-arena","model":"claude-sonnet-5.5","effort":"xhigh","score":1771,"unit":"elo","rank":5,"of":155,"harness":null,"category":null,"date":"2026-12-13","source":"lmarena-webdev"},
+        {"text":"vibe-code-bench-v1.1.1, claude-sonnet-5.5: 80.9% (#3 of 56, 2026-12-11)","benchmark":"vibe-code-bench-v1.1.1","model":"claude-sonnet-5.5","score":80.88,"unit":"%","rank":3,"of":56,"harness":null,"category":null,"date":"2026-12-11","source":"vals"},
+        {"text":"vals-terminal-bench-4, claude-sonnet-5.5: 64.1% (#4 of 74, 2026-12-09)","benchmark":"vals-terminal-bench-4","model":"claude-sonnet-5.5","score":64.141,"unit":"%","rank":4,"of":74,"harness":null,"category":null,"date":"2026-12-09","source":"vals"},
+        {"text":"agent-arena-rank, claude-sonnet-5.5 (max): #7 of 70 (2026-12-12)","benchmark":"agent-arena-rank","model":"claude-sonnet-5.5","effort":"max","score":null,"unit":null,"rank":7,"of":70,"harness":null,"category":null,"date":"2026-12-12","source":"lmarena-agent"},
+        {"text":"vals-index, claude-sonnet-5.5: 69.7% (#4 of 32, 2026-12-12)","benchmark":"vals-index","model":"claude-sonnet-5.5","score":69.67,"unit":"%","rank":4,"of":32,"harness":null,"category":null,"date":"2026-12-12","source":"vals"},
+        {"text":"frontierswe, claude-sonnet-5.5 (max): 61.9% (#5 of 27, 2026-12-14)","benchmark":"frontierswe","model":"claude-sonnet-5.5","effort":"max","score":61.9,"unit":"%","rank":5,"of":27,"harness":null,"category":null,"date":"2026-12-14","source":"epoch"},
+        {"text":"livebench-long-agentic, claude-sonnet-5.5: 62.5% (#11 of 47, 2026-11-06)","benchmark":"livebench-long-agentic","model":"claude-sonnet-5.5","score":62.5,"unit":"%","rank":11,"of":47,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"}
       ],
       "latest": {"id":"claude-sonnet-5-5","date":"2026-09-28"}
     },
@@ -176,18 +176,18 @@
       "id": "claude-haiku",
       "match": "claude-haiku|^haiku$",
       "vendor": "anthropic",
-      "tendencies": ["terminal-bench-4.1, claude-haiku-5.5 (max): 40% (#23 of 57, with Claude Code, 2026-10-07)", "vibe-code-bench-v1.1.1, claude-haiku-5.5: 76.6% (#9 of 52, 2026-12-03)", "webdev-arena, claude-haiku-5.5 (high): 1593.4 elo (#42 of 151, 2026-12-04)", "livebench-long-agentic, claude-haiku-5.5: 47.9% (#15 of 45, 2026-11-06)", "vals-terminal-bench-4, claude-haiku-5.5: 36.4% (#29 of 71, 2026-12-02)", "agent-arena-rank, claude-haiku-5.5 (high): #30 of 71 (2026-12-04)"],
-      "updated": "2026-12-07",
-      "sources": ["tbench", "vals", "lmarena-webdev", "livebench", "lmarena-agent", "epoch"],
+      "tendencies": ["terminal-bench-4.1, claude-haiku-5.5 (max): 40% (#25 of 59, with Claude Code, 2026-10-07)", "vibe-code-bench-v1.1.1, claude-haiku-5.5: 76.6% (#10 of 56, 2026-12-11)", "webdev-arena, claude-haiku-5.5 (high): 1595.1 elo (#46 of 155, 2026-12-13)", "livebench-long-agentic, claude-haiku-5.5: 47.9% (#16 of 47, 2026-11-06)", "vals-terminal-bench-4, claude-haiku-5.5: 36.4% (#32 of 74, 2026-12-09)", "frontierswe, claude-haiku-5.5 (max): 43.8% (#12 of 27, 2026-12-14)"],
+      "updated": "2026-12-14",
+      "sources": ["tbench", "vals", "lmarena-webdev", "livebench", "epoch", "lmarena-agent"],
       "facts": [
-        {"text":"terminal-bench-4.1, claude-haiku-5.5 (max): 40% (#23 of 57, with Claude Code, 2026-10-07)","benchmark":"terminal-bench-4.1","model":"claude-haiku-5.5","effort":"max","score":40,"unit":"%","rank":23,"of":57,"harness":"claude","category":null,"date":"2026-10-07","source":"tbench"},
-        {"text":"vibe-code-bench-v1.1.1, claude-haiku-5.5: 76.6% (#9 of 52, 2026-12-03)","benchmark":"vibe-code-bench-v1.1.1","model":"claude-haiku-5.5","score":76.586,"unit":"%","rank":9,"of":52,"harness":null,"category":null,"date":"2026-12-03","source":"vals"},
-        {"text":"webdev-arena, claude-haiku-5.5 (high): 1593.4 elo (#42 of 151, 2026-12-04)","benchmark":"webdev-arena","model":"claude-haiku-5.5","effort":"high","score":1593.4,"unit":"elo","rank":42,"of":151,"harness":null,"category":null,"date":"2026-12-04","source":"lmarena-webdev"},
-        {"text":"livebench-long-agentic, claude-haiku-5.5: 47.9% (#15 of 45, 2026-11-06)","benchmark":"livebench-long-agentic","model":"claude-haiku-5.5","score":47.9,"unit":"%","rank":15,"of":45,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"},
-        {"text":"vals-terminal-bench-4, claude-haiku-5.5: 36.4% (#29 of 71, 2026-12-02)","benchmark":"vals-terminal-bench-4","model":"claude-haiku-5.5","score":36.364,"unit":"%","rank":29,"of":71,"harness":null,"category":null,"date":"2026-12-02","source":"vals"},
-        {"text":"agent-arena-rank, claude-haiku-5.5 (high): #30 of 71 (2026-12-04)","benchmark":"agent-arena-rank","model":"claude-haiku-5.5","effort":"high","score":null,"unit":null,"rank":30,"of":71,"harness":null,"category":null,"date":"2026-12-04","source":"lmarena-agent"},
-        {"text":"frontierswe, claude-haiku-5.5 (max): 43.8% (#12 of 27, 2026-12-07)","benchmark":"frontierswe","model":"claude-haiku-5.5","effort":"max","score":43.8,"unit":"%","rank":12,"of":27,"harness":null,"category":null,"date":"2026-12-07","source":"epoch"},
-        {"text":"livebench-coding, claude-haiku-5.5: 77.6% (#21 of 45, 2026-11-06)","benchmark":"livebench-coding","model":"claude-haiku-5.5","score":77.6,"unit":"%","rank":21,"of":45,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"}
+        {"text":"terminal-bench-4.1, claude-haiku-5.5 (max): 40% (#25 of 59, with Claude Code, 2026-10-07)","benchmark":"terminal-bench-4.1","model":"claude-haiku-5.5","effort":"max","score":40,"unit":"%","rank":25,"of":59,"harness":"claude","category":null,"date":"2026-10-07","source":"tbench"},
+        {"text":"vibe-code-bench-v1.1.1, claude-haiku-5.5: 76.6% (#10 of 56, 2026-12-11)","benchmark":"vibe-code-bench-v1.1.1","model":"claude-haiku-5.5","score":76.586,"unit":"%","rank":10,"of":56,"harness":null,"category":null,"date":"2026-12-11","source":"vals"},
+        {"text":"webdev-arena, claude-haiku-5.5 (high): 1595.1 elo (#46 of 155, 2026-12-13)","benchmark":"webdev-arena","model":"claude-haiku-5.5","effort":"high","score":1595.1,"unit":"elo","rank":46,"of":155,"harness":null,"category":null,"date":"2026-12-13","source":"lmarena-webdev"},
+        {"text":"livebench-long-agentic, claude-haiku-5.5: 47.9% (#16 of 47, 2026-11-06)","benchmark":"livebench-long-agentic","model":"claude-haiku-5.5","score":47.9,"unit":"%","rank":16,"of":47,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"},
+        {"text":"vals-terminal-bench-4, claude-haiku-5.5: 36.4% (#32 of 74, 2026-12-09)","benchmark":"vals-terminal-bench-4","model":"claude-haiku-5.5","score":36.364,"unit":"%","rank":32,"of":74,"harness":null,"category":null,"date":"2026-12-09","source":"vals"},
+        {"text":"frontierswe, claude-haiku-5.5 (max): 43.8% (#12 of 27, 2026-12-14)","benchmark":"frontierswe","model":"claude-haiku-5.5","effort":"max","score":43.8,"unit":"%","rank":12,"of":27,"harness":null,"category":null,"date":"2026-12-14","source":"epoch"},
+        {"text":"livebench-coding, claude-haiku-5.5: 77.6% (#23 of 47, 2026-11-06)","benchmark":"livebench-coding","model":"claude-haiku-5.5","score":77.6,"unit":"%","rank":23,"of":47,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"},
+        {"text":"agent-arena-rank, claude-haiku-5.5 (high): #36 of 70 (2026-12-12)","benchmark":"agent-arena-rank","model":"claude-haiku-5.5","effort":"high","score":null,"unit":null,"rank":36,"of":70,"harness":null,"category":null,"date":"2026-12-12","source":"lmarena-agent"}
       ],
       "latest": {"id":"claude-haiku-5-5","date":"2026-10-07"}
     },
@@ -195,18 +195,18 @@
       "id": "claude-fable",
       "match": "claude-fable|^fable$",
       "vendor": "anthropic",
-      "tendencies": ["terminal-bench-4.1, claude-fable-5.2 (max): 65.8% (#2 of 57, with Claude Code, 2026-11-09)", "webdev-arena, claude-fable-5.2 (xhigh): 1817.9 elo (#1 of 151, 2026-12-04)", "vals-terminal-bench-4, claude-fable-5.2: 65.2% (#1 of 71, 2026-12-02)", "agent-arena-rank, claude-fable-5.2 (max): #1 of 71 (2026-12-04)", "vibe-code-bench-v1.1.1, claude-fable-5.2: 83.5% (#1 of 52, 2026-12-03)", "livebench-long-agentic, claude-fable-5.2: 82.9% (#1 of 45, 2026-11-06)"],
-      "updated": "2026-12-07",
-      "sources": ["tbench", "lmarena-webdev", "vals", "lmarena-agent", "livebench", "epoch"],
+      "tendencies": ["terminal-bench-4.1, claude-fable-5.2 (max): 65.8% (#3 of 59, with Claude Code, 2026-11-09)", "agent-arena-rank, claude-fable-5.2 (max): #1 of 70 (2026-12-12)", "webdev-arena, claude-fable-5.2 (xhigh): 1816.7 elo (#3 of 155, 2026-12-13)", "livebench-long-agentic, claude-fable-5.2: 82.9% (#1 of 47, 2026-11-06)", "vals-terminal-bench-4, claude-fable-5.2: 65.2% (#2 of 74, 2026-12-09)", "vibe-code-bench-v1.1.1, claude-fable-5.2: 83.5% (#2 of 56, 2026-12-11)"],
+      "updated": "2026-12-14",
+      "sources": ["tbench", "lmarena-agent", "lmarena-webdev", "livebench", "vals", "epoch"],
       "facts": [
-        {"text":"terminal-bench-4.1, claude-fable-5.2 (max): 65.8% (#2 of 57, with Claude Code, 2026-11-09)","benchmark":"terminal-bench-4.1","model":"claude-fable-5.2","effort":"max","score":65.76,"unit":"%","rank":2,"of":57,"harness":"claude","category":null,"date":"2026-11-09","source":"tbench"},
-        {"text":"webdev-arena, claude-fable-5.2 (xhigh): 1817.9 elo (#1 of 151, 2026-12-04)","benchmark":"webdev-arena","model":"claude-fable-5.2","effort":"xhigh","score":1817.9,"unit":"elo","rank":1,"of":151,"harness":null,"category":null,"date":"2026-12-04","source":"lmarena-webdev"},
-        {"text":"vals-terminal-bench-4, claude-fable-5.2: 65.2% (#1 of 71, 2026-12-02)","benchmark":"vals-terminal-bench-4","model":"claude-fable-5.2","score":65.152,"unit":"%","rank":1,"of":71,"harness":null,"category":null,"date":"2026-12-02","source":"vals"},
-        {"text":"agent-arena-rank, claude-fable-5.2 (max): #1 of 71 (2026-12-04)","benchmark":"agent-arena-rank","model":"claude-fable-5.2","effort":"max","score":null,"unit":null,"rank":1,"of":71,"harness":null,"category":null,"date":"2026-12-04","source":"lmarena-agent"},
-        {"text":"vibe-code-bench-v1.1.1, claude-fable-5.2: 83.5% (#1 of 52, 2026-12-03)","benchmark":"vibe-code-bench-v1.1.1","model":"claude-fable-5.2","score":83.519,"unit":"%","rank":1,"of":52,"harness":null,"category":null,"date":"2026-12-03","source":"vals"},
-        {"text":"livebench-long-agentic, claude-fable-5.2: 82.9% (#1 of 45, 2026-11-06)","benchmark":"livebench-long-agentic","model":"claude-fable-5.2","score":82.9,"unit":"%","rank":1,"of":45,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"},
-        {"text":"vals-index, claude-fable-5.2: 70.1% (#1 of 45, 2026-12-03)","benchmark":"vals-index","model":"claude-fable-5.2","score":70.059,"unit":"%","rank":1,"of":45,"harness":null,"category":null,"date":"2026-12-03","source":"vals"},
-        {"text":"frontierswe, claude-fable-5.2 (max): 69.9% (#1 of 27, 2026-12-07)","benchmark":"frontierswe","model":"claude-fable-5.2","effort":"max","score":69.9,"unit":"%","rank":1,"of":27,"harness":null,"category":null,"date":"2026-12-07","source":"epoch"}
+        {"text":"terminal-bench-4.1, claude-fable-5.2 (max): 65.8% (#3 of 59, with Claude Code, 2026-11-09)","benchmark":"terminal-bench-4.1","model":"claude-fable-5.2","effort":"max","score":65.76,"unit":"%","rank":3,"of":59,"harness":"claude","category":null,"date":"2026-11-09","source":"tbench"},
+        {"text":"agent-arena-rank, claude-fable-5.2 (max): #1 of 70 (2026-12-12)","benchmark":"agent-arena-rank","model":"claude-fable-5.2","effort":"max","score":null,"unit":null,"rank":1,"of":70,"harness":null,"category":null,"date":"2026-12-12","source":"lmarena-agent"},
+        {"text":"webdev-arena, claude-fable-5.2 (xhigh): 1816.7 elo (#3 of 155, 2026-12-13)","benchmark":"webdev-arena","model":"claude-fable-5.2","effort":"xhigh","score":1816.7,"unit":"elo","rank":3,"of":155,"harness":null,"category":null,"date":"2026-12-13","source":"lmarena-webdev"},
+        {"text":"livebench-long-agentic, claude-fable-5.2: 82.9% (#1 of 47, 2026-11-06)","benchmark":"livebench-long-agentic","model":"claude-fable-5.2","score":82.9,"unit":"%","rank":1,"of":47,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"},
+        {"text":"vals-terminal-bench-4, claude-fable-5.2: 65.2% (#2 of 74, 2026-12-09)","benchmark":"vals-terminal-bench-4","model":"claude-fable-5.2","score":65.152,"unit":"%","rank":2,"of":74,"harness":null,"category":null,"date":"2026-12-09","source":"vals"},
+        {"text":"vibe-code-bench-v1.1.1, claude-fable-5.2: 83.5% (#2 of 56, 2026-12-11)","benchmark":"vibe-code-bench-v1.1.1","model":"claude-fable-5.2","score":83.519,"unit":"%","rank":2,"of":56,"harness":null,"category":null,"date":"2026-12-11","source":"vals"},
+        {"text":"frontierswe, claude-fable-5.2 (max): 69.9% (#1 of 27, 2026-12-14)","benchmark":"frontierswe","model":"claude-fable-5.2","effort":"max","score":69.9,"unit":"%","rank":1,"of":27,"harness":null,"category":null,"date":"2026-12-14","source":"epoch"},
+        {"text":"vals-index, claude-fable-5.2: 70.4% (#2 of 32, 2026-12-12)","benchmark":"vals-index","model":"claude-fable-5.2","score":70.351,"unit":"%","rank":2,"of":32,"harness":null,"category":null,"date":"2026-12-12","source":"vals"}
       ],
       "latest": {"id":"claude-fable-5-2","date":"2026-11-09"}
     },
@@ -214,18 +214,18 @@
       "id": "gemini-pro",
       "match": "gemini-[0-9.]+-pro|gemini-[0-9.]+-argon|gemini-4",
       "vendor": "google",
-      "tendencies": ["terminal-bench-4.1, gemini-4-carbon (high): 64.6% (#4 of 57, with Antigravity CLI, 2026-10-28)", "webdev-arena, gemini-4-carbon (high): 1759.2 elo (#6 of 151, 2026-12-04)", "agent-arena-rank, gemini-4-neon (xhigh): #3 of 71 (2026-12-04)", "livebench-coding, gemini-4-carbon: 91% (#2 of 45, 2026-11-06)", "livebench-long-agentic, gemini-4-neon: 82.6% (#2 of 45, 2026-11-06)", "vals-terminal-bench-4, gemini-4-carbon: 63.1% (#5 of 71, 2026-12-02)"],
-      "updated": "2026-12-07",
-      "sources": ["tbench", "lmarena-webdev", "lmarena-agent", "livebench", "vals", "epoch"],
+      "tendencies": ["terminal-bench-4.1, gemini-4-carbon (high): 64.6% (#5 of 59, with Antigravity CLI, 2026-10-28)", "livebench-coding, gemini-4-carbon: 91% (#2 of 47, 2026-11-06)", "livebench-long-agentic, gemini-4-neon: 82.6% (#2 of 47, 2026-11-06)", "webdev-arena, gemini-4-carbon (high): 1759.2 elo (#7 of 155, 2026-12-13)", "agent-arena-rank, gemini-4-neon (xhigh): #4 of 70 (2026-12-12)", "vibe-code-bench-v1.1.1, gemini-4-neon: 80.2% (#4 of 56, 2026-12-11)"],
+      "updated": "2026-12-14",
+      "sources": ["tbench", "livebench", "lmarena-webdev", "lmarena-agent", "vals", "epoch"],
       "facts": [
-        {"text":"terminal-bench-4.1, gemini-4-carbon (high): 64.6% (#4 of 57, with Antigravity CLI, 2026-10-28)","benchmark":"terminal-bench-4.1","model":"gemini-4-carbon","effort":"high","score":64.55,"unit":"%","rank":4,"of":57,"harness":"agy","category":null,"date":"2026-10-28","source":"tbench"},
-        {"text":"webdev-arena, gemini-4-carbon (high): 1759.2 elo (#6 of 151, 2026-12-04)","benchmark":"webdev-arena","model":"gemini-4-carbon","effort":"high","score":1759.2,"unit":"elo","rank":6,"of":151,"harness":null,"category":null,"date":"2026-12-04","source":"lmarena-webdev"},
-        {"text":"agent-arena-rank, gemini-4-neon (xhigh): #3 of 71 (2026-12-04)","benchmark":"agent-arena-rank","model":"gemini-4-neon","effort":"xhigh","score":null,"unit":null,"rank":3,"of":71,"harness":null,"category":null,"date":"2026-12-04","source":"lmarena-agent"},
-        {"text":"livebench-coding, gemini-4-carbon: 91% (#2 of 45, 2026-11-06)","benchmark":"livebench-coding","model":"gemini-4-carbon","score":91,"unit":"%","rank":2,"of":45,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"},
-        {"text":"livebench-long-agentic, gemini-4-neon: 82.6% (#2 of 45, 2026-11-06)","benchmark":"livebench-long-agentic","model":"gemini-4-neon","score":82.6,"unit":"%","rank":2,"of":45,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"},
-        {"text":"vals-terminal-bench-4, gemini-4-carbon: 63.1% (#5 of 71, 2026-12-02)","benchmark":"vals-terminal-bench-4","model":"gemini-4-carbon","score":63.131,"unit":"%","rank":5,"of":71,"harness":null,"category":null,"date":"2026-12-02","source":"vals"},
-        {"text":"cursorbench, gemini-4-neon (xhigh): 65.4% (#1 of 12, 2026-12-07)","benchmark":"cursorbench","model":"gemini-4-neon","effort":"xhigh","score":65.4,"unit":"%","rank":1,"of":12,"harness":null,"category":null,"date":"2026-12-07","source":"epoch"},
-        {"text":"vals-index, gemini-4-carbon: 68.8% (#4 of 45, 2026-12-03)","benchmark":"vals-index","model":"gemini-4-carbon","score":68.829,"unit":"%","rank":4,"of":45,"harness":null,"category":null,"date":"2026-12-03","source":"vals"}
+        {"text":"terminal-bench-4.1, gemini-4-carbon (high): 64.6% (#5 of 59, with Antigravity CLI, 2026-10-28)","benchmark":"terminal-bench-4.1","model":"gemini-4-carbon","effort":"high","score":64.55,"unit":"%","rank":5,"of":59,"harness":"agy","category":null,"date":"2026-10-28","source":"tbench"},
+        {"text":"livebench-coding, gemini-4-carbon: 91% (#2 of 47, 2026-11-06)","benchmark":"livebench-coding","model":"gemini-4-carbon","score":91,"unit":"%","rank":2,"of":47,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"},
+        {"text":"livebench-long-agentic, gemini-4-neon: 82.6% (#2 of 47, 2026-11-06)","benchmark":"livebench-long-agentic","model":"gemini-4-neon","score":82.6,"unit":"%","rank":2,"of":47,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"},
+        {"text":"webdev-arena, gemini-4-carbon (high): 1759.2 elo (#7 of 155, 2026-12-13)","benchmark":"webdev-arena","model":"gemini-4-carbon","effort":"high","score":1759.2,"unit":"elo","rank":7,"of":155,"harness":null,"category":null,"date":"2026-12-13","source":"lmarena-webdev"},
+        {"text":"agent-arena-rank, gemini-4-neon (xhigh): #4 of 70 (2026-12-12)","benchmark":"agent-arena-rank","model":"gemini-4-neon","effort":"xhigh","score":null,"unit":null,"rank":4,"of":70,"harness":null,"category":null,"date":"2026-12-12","source":"lmarena-agent"},
+        {"text":"vibe-code-bench-v1.1.1, gemini-4-neon: 80.2% (#4 of 56, 2026-12-11)","benchmark":"vibe-code-bench-v1.1.1","model":"gemini-4-neon","score":80.228,"unit":"%","rank":4,"of":56,"harness":null,"category":null,"date":"2026-12-11","source":"vals"},
+        {"text":"vals-terminal-bench-4, gemini-4-carbon: 63.1% (#6 of 74, 2026-12-09)","benchmark":"vals-terminal-bench-4","model":"gemini-4-carbon","score":63.131,"unit":"%","rank":6,"of":74,"harness":null,"category":null,"date":"2026-12-09","source":"vals"},
+        {"text":"cursorbench, gemini-4-neon (xhigh): 65.4% (#1 of 12, 2026-12-14)","benchmark":"cursorbench","model":"gemini-4-neon","effort":"xhigh","score":65.4,"unit":"%","rank":1,"of":12,"harness":null,"category":null,"date":"2026-12-14","source":"epoch"}
       ],
       "latest": {"id":"gemini-4-neon","date":"2026-11-18"}
     },
@@ -233,18 +233,18 @@
       "id": "gemini-flash",
       "match": "gemini-.*flash",
       "vendor": "google",
-      "tendencies": ["webdev-arena, gemini-3.7-flash (high): 1588.5 elo (#44 of 151, 2026-12-04)", "agent-arena-rank, gemini-3.8-flash (high): #24 of 71 (2026-12-04)", "livebench-coding, gemini-3.8-flash: 73.3% (#26 of 45, 2026-11-06)", "vals-terminal-bench-4, gemini-3.8-flash: 19.7% (#43 of 71, 2026-12-02)", "vals-index, gemini-3.8-flash: 53.5% (#29 of 45, 2026-12-03)", "terminal-bench-4.1, gemini-3.8-flash (high): 18.2% (#40 of 57, 2026-09-02)"],
-      "updated": "2026-12-07",
+      "tendencies": ["webdev-arena, gemini-3.7-flash (high): 1589.2 elo (#48 of 155, 2026-12-13)", "agent-arena-rank, gemini-3.8-flash (high): #24 of 70 (2026-12-12)", "livebench-coding, gemini-3.8-flash: 73.3% (#28 of 47, 2026-11-06)", "vals-terminal-bench-4, gemini-3.8-flash: 19.7% (#46 of 74, 2026-12-09)", "terminal-bench-4.1, gemini-3.8-flash (high): 18.2% (#42 of 59, 2026-09-02)", "frontierswe, gemini-3.7-flash (high): 20.3% (#21 of 27, 2026-12-14)"],
+      "updated": "2026-12-14",
       "sources": ["lmarena-webdev", "lmarena-agent", "livebench", "vals", "tbench", "epoch"],
       "facts": [
-        {"text":"webdev-arena, gemini-3.7-flash (high): 1588.5 elo (#44 of 151, 2026-12-04)","benchmark":"webdev-arena","model":"gemini-3.7-flash","effort":"high","score":1588.5,"unit":"elo","rank":44,"of":151,"harness":null,"category":null,"date":"2026-12-04","source":"lmarena-webdev"},
-        {"text":"agent-arena-rank, gemini-3.8-flash (high): #24 of 71 (2026-12-04)","benchmark":"agent-arena-rank","model":"gemini-3.8-flash","effort":"high","score":null,"unit":null,"rank":24,"of":71,"harness":null,"category":null,"date":"2026-12-04","source":"lmarena-agent"},
-        {"text":"livebench-coding, gemini-3.8-flash: 73.3% (#26 of 45, 2026-11-06)","benchmark":"livebench-coding","model":"gemini-3.8-flash","score":73.3,"unit":"%","rank":26,"of":45,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"},
-        {"text":"vals-terminal-bench-4, gemini-3.8-flash: 19.7% (#43 of 71, 2026-12-02)","benchmark":"vals-terminal-bench-4","model":"gemini-3.8-flash","score":19.697,"unit":"%","rank":43,"of":71,"harness":null,"category":null,"date":"2026-12-02","source":"vals"},
-        {"text":"vals-index, gemini-3.8-flash: 53.5% (#29 of 45, 2026-12-03)","benchmark":"vals-index","model":"gemini-3.8-flash","score":53.539,"unit":"%","rank":29,"of":45,"harness":null,"category":null,"date":"2026-12-03","source":"vals"},
-        {"text":"terminal-bench-4.1, gemini-3.8-flash (high): 18.2% (#40 of 57, 2026-09-02)","benchmark":"terminal-bench-4.1","model":"gemini-3.8-flash","effort":"high","score":18.18,"unit":"%","rank":40,"of":57,"harness":null,"category":null,"date":"2026-09-02","source":"tbench"},
-        {"text":"frontierswe, gemini-3.7-flash (high): 20.3% (#21 of 27, 2026-12-07)","benchmark":"frontierswe","model":"gemini-3.7-flash","effort":"high","score":20.3,"unit":"%","rank":21,"of":27,"harness":null,"category":null,"date":"2026-12-07","source":"epoch"},
-        {"text":"vibe-code-bench-v1.1.1, gemini-3.8-flash: 58.9% (#41 of 52, 2026-12-03)","benchmark":"vibe-code-bench-v1.1.1","model":"gemini-3.8-flash","score":58.885,"unit":"%","rank":41,"of":52,"harness":null,"category":null,"date":"2026-12-03","source":"vals"}
+        {"text":"webdev-arena, gemini-3.7-flash (high): 1589.2 elo (#48 of 155, 2026-12-13)","benchmark":"webdev-arena","model":"gemini-3.7-flash","effort":"high","score":1589.2,"unit":"elo","rank":48,"of":155,"harness":null,"category":null,"date":"2026-12-13","source":"lmarena-webdev"},
+        {"text":"agent-arena-rank, gemini-3.8-flash (high): #24 of 70 (2026-12-12)","benchmark":"agent-arena-rank","model":"gemini-3.8-flash","effort":"high","score":null,"unit":null,"rank":24,"of":70,"harness":null,"category":null,"date":"2026-12-12","source":"lmarena-agent"},
+        {"text":"livebench-coding, gemini-3.8-flash: 73.3% (#28 of 47, 2026-11-06)","benchmark":"livebench-coding","model":"gemini-3.8-flash","score":73.3,"unit":"%","rank":28,"of":47,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"},
+        {"text":"vals-terminal-bench-4, gemini-3.8-flash: 19.7% (#46 of 74, 2026-12-09)","benchmark":"vals-terminal-bench-4","model":"gemini-3.8-flash","score":19.697,"unit":"%","rank":46,"of":74,"harness":null,"category":null,"date":"2026-12-09","source":"vals"},
+        {"text":"terminal-bench-4.1, gemini-3.8-flash (high): 18.2% (#42 of 59, 2026-09-02)","benchmark":"terminal-bench-4.1","model":"gemini-3.8-flash","effort":"high","score":18.18,"unit":"%","rank":42,"of":59,"harness":null,"category":null,"date":"2026-09-02","source":"tbench"},
+        {"text":"frontierswe, gemini-3.7-flash (high): 20.3% (#21 of 27, 2026-12-14)","benchmark":"frontierswe","model":"gemini-3.7-flash","effort":"high","score":20.3,"unit":"%","rank":21,"of":27,"harness":null,"category":null,"date":"2026-12-14","source":"epoch"},
+        {"text":"vibe-code-bench-v1.1.1, gemini-3.8-flash: 58.9% (#45 of 56, 2026-12-11)","benchmark":"vibe-code-bench-v1.1.1","model":"gemini-3.8-flash","score":58.885,"unit":"%","rank":45,"of":56,"harness":null,"category":null,"date":"2026-12-11","source":"vals"},
+        {"text":"livebench-long-agentic, gemini-3.8-flash: 16.5% (#39 of 47, 2026-11-06)","benchmark":"livebench-long-agentic","model":"gemini-3.8-flash","score":16.5,"unit":"%","rank":39,"of":47,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"}
       ],
       "latest": {"id":"gemini-3.8-flash","date":"2026-09-02"}
     },
@@ -260,18 +260,18 @@
       "id": "qwen",
       "match": "qwen",
       "vendor": "alibaba",
-      "tendencies": ["webdev-arena, qwen4-max (xhigh): 1748.9 elo (#9 of 151, 2026-12-04)", "vals-terminal-bench-4, qwen4-max: 48.5% (#18 of 71, 2026-12-02)", "agent-arena-rank, qwen4-max (xhigh): #19 of 71 (2026-12-04)", "vals-index, qwen4-max: 61.7% (#14 of 45, 2026-12-03)", "terminal-bench-4.1, qwen4-max (xhigh): 45.2% (#19 of 57, 2026-11-16)", "vibe-code-bench-v1.1.1, qwen4-max: 74% (#18 of 52, 2026-12-03)"],
-      "updated": "2026-12-04",
-      "sources": ["lmarena-webdev", "vals", "lmarena-agent", "tbench", "livebench"],
+      "tendencies": ["webdev-arena, qwen4-max (xhigh): 1740.8 elo (#12 of 155, 2026-12-13)", "vals-terminal-bench-4, qwen4-max: 48.5% (#19 of 74, 2026-12-09)", "agent-arena-rank, qwen4-max (xhigh): #21 of 70 (2026-12-12)", "vibe-code-bench-v1.1.1, qwen4-max: 74% (#19 of 56, 2026-12-11)", "terminal-bench-4.1, qwen4-max (xhigh): 45.2% (#21 of 59, 2026-11-16)", "livebench-long-agentic, qwen4-max: 46.6% (#18 of 47, 2026-11-06)"],
+      "updated": "2026-12-14",
+      "sources": ["lmarena-webdev", "vals", "lmarena-agent", "tbench", "livebench", "epoch"],
       "facts": [
-        {"text":"webdev-arena, qwen4-max (xhigh): 1748.9 elo (#9 of 151, 2026-12-04)","benchmark":"webdev-arena","model":"qwen4-max","effort":"xhigh","score":1748.9,"unit":"elo","rank":9,"of":151,"harness":null,"category":null,"date":"2026-12-04","source":"lmarena-webdev"},
-        {"text":"vals-terminal-bench-4, qwen4-max: 48.5% (#18 of 71, 2026-12-02)","benchmark":"vals-terminal-bench-4","model":"qwen4-max","score":48.485,"unit":"%","rank":18,"of":71,"harness":null,"category":null,"date":"2026-12-02","source":"vals"},
-        {"text":"agent-arena-rank, qwen4-max (xhigh): #19 of 71 (2026-12-04)","benchmark":"agent-arena-rank","model":"qwen4-max","effort":"xhigh","score":null,"unit":null,"rank":19,"of":71,"harness":null,"category":null,"date":"2026-12-04","source":"lmarena-agent"},
-        {"text":"vals-index, qwen4-max: 61.7% (#14 of 45, 2026-12-03)","benchmark":"vals-index","model":"qwen4-max","score":61.658,"unit":"%","rank":14,"of":45,"harness":null,"category":null,"date":"2026-12-03","source":"vals"},
-        {"text":"terminal-bench-4.1, qwen4-max (xhigh): 45.2% (#19 of 57, 2026-11-16)","benchmark":"terminal-bench-4.1","model":"qwen4-max","effort":"xhigh","score":45.15,"unit":"%","rank":19,"of":57,"harness":null,"category":null,"date":"2026-11-16","source":"tbench"},
-        {"text":"vibe-code-bench-v1.1.1, qwen4-max: 74% (#18 of 52, 2026-12-03)","benchmark":"vibe-code-bench-v1.1.1","model":"qwen4-max","score":74.049,"unit":"%","rank":18,"of":52,"harness":null,"category":null,"date":"2026-12-03","source":"vals"},
-        {"text":"livebench-long-agentic, qwen4-max: 46.6% (#17 of 45, 2026-11-06)","benchmark":"livebench-long-agentic","model":"qwen4-max","score":46.6,"unit":"%","rank":17,"of":45,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"},
-        {"text":"livebench-coding, qwen4-35b-a3b: 77.8% (#20 of 45, 2026-11-06)","benchmark":"livebench-coding","model":"qwen4-35b-a3b","score":77.8,"unit":"%","rank":20,"of":45,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"}
+        {"text":"webdev-arena, qwen4-max (xhigh): 1740.8 elo (#12 of 155, 2026-12-13)","benchmark":"webdev-arena","model":"qwen4-max","effort":"xhigh","score":1740.8,"unit":"elo","rank":12,"of":155,"harness":null,"category":null,"date":"2026-12-13","source":"lmarena-webdev"},
+        {"text":"vals-terminal-bench-4, qwen4-max: 48.5% (#19 of 74, 2026-12-09)","benchmark":"vals-terminal-bench-4","model":"qwen4-max","score":48.485,"unit":"%","rank":19,"of":74,"harness":null,"category":null,"date":"2026-12-09","source":"vals"},
+        {"text":"agent-arena-rank, qwen4-max (xhigh): #21 of 70 (2026-12-12)","benchmark":"agent-arena-rank","model":"qwen4-max","effort":"xhigh","score":null,"unit":null,"rank":21,"of":70,"harness":null,"category":null,"date":"2026-12-12","source":"lmarena-agent"},
+        {"text":"vibe-code-bench-v1.1.1, qwen4-max: 74% (#19 of 56, 2026-12-11)","benchmark":"vibe-code-bench-v1.1.1","model":"qwen4-max","score":74.049,"unit":"%","rank":19,"of":56,"harness":null,"category":null,"date":"2026-12-11","source":"vals"},
+        {"text":"terminal-bench-4.1, qwen4-max (xhigh): 45.2% (#21 of 59, 2026-11-16)","benchmark":"terminal-bench-4.1","model":"qwen4-max","effort":"xhigh","score":45.15,"unit":"%","rank":21,"of":59,"harness":null,"category":null,"date":"2026-11-16","source":"tbench"},
+        {"text":"livebench-long-agentic, qwen4-max: 46.6% (#18 of 47, 2026-11-06)","benchmark":"livebench-long-agentic","model":"qwen4-max","score":46.6,"unit":"%","rank":18,"of":47,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"},
+        {"text":"livebench-coding, qwen4-35b-a3b: 77.8% (#22 of 47, 2026-11-06)","benchmark":"livebench-coding","model":"qwen4-35b-a3b","score":77.8,"unit":"%","rank":22,"of":47,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"},
+        {"text":"frontierswe, qwen3.8-max-0902 (xhigh): 17.8% (#24 of 27, 2026-12-14)","benchmark":"frontierswe","model":"qwen3.8-max-0902","effort":"xhigh","score":17.8,"unit":"%","rank":24,"of":27,"harness":null,"category":null,"date":"2026-12-14","source":"epoch"}
       ],
       "latest": {"id":"qwen4-35b-a3b","date":"2026-12-04"}
     },
@@ -279,18 +279,18 @@
       "id": "glm",
       "match": "glm",
       "vendor": "zhipu",
-      "tendencies": ["terminal-bench-4.1, glm-5.4 (max): 44.2% (#21 of 57, with Claude Code, 2026-12-02)", "webdev-arena, glm-5.4 (max): 1691.1 elo (#15 of 151, 2026-12-04)", "agent-arena-rank, glm-5.4 (max): #23 of 71 (2026-12-04)", "vals-terminal-bench-4, glm-5.3: 38.9% (#25 of 71, 2026-12-02)", "vals-index, glm-5.3: 58.4% (#19 of 45, 2026-12-03)", "livebench-long-agentic, glm-5.4: 41.3% (#21 of 45, 2026-11-06)"],
-      "updated": "2026-12-07",
-      "sources": ["tbench", "lmarena-webdev", "lmarena-agent", "vals", "livebench", "epoch"],
+      "tendencies": ["terminal-bench-4.1, glm-5.4 (max): 44.2% (#23 of 59, with Claude Code, 2026-12-02)", "webdev-arena, glm-5.4 (max): 1692.7 elo (#17 of 155, 2026-12-13)", "vals-terminal-bench-4, glm-5.4: 41.9% (#24 of 74, 2026-12-09)", "agent-arena-rank, glm-5.4 (max): #30 of 70 (2026-12-12)", "livebench-long-agentic, glm-5.4: 41.3% (#22 of 47, 2026-11-06)", "frontierswe, glm-5.3 (max): 30.2% (#15 of 27, 2026-12-14)"],
+      "updated": "2026-12-14",
+      "sources": ["tbench", "lmarena-webdev", "vals", "lmarena-agent", "livebench", "epoch"],
       "facts": [
-        {"text":"terminal-bench-4.1, glm-5.4 (max): 44.2% (#21 of 57, with Claude Code, 2026-12-02)","benchmark":"terminal-bench-4.1","model":"glm-5.4","effort":"max","score":44.24,"unit":"%","rank":21,"of":57,"harness":"claude","category":null,"date":"2026-12-02","source":"tbench"},
-        {"text":"webdev-arena, glm-5.4 (max): 1691.1 elo (#15 of 151, 2026-12-04)","benchmark":"webdev-arena","model":"glm-5.4","effort":"max","score":1691.1,"unit":"elo","rank":15,"of":151,"harness":null,"category":null,"date":"2026-12-04","source":"lmarena-webdev"},
-        {"text":"agent-arena-rank, glm-5.4 (max): #23 of 71 (2026-12-04)","benchmark":"agent-arena-rank","model":"glm-5.4","effort":"max","score":null,"unit":null,"rank":23,"of":71,"harness":null,"category":null,"date":"2026-12-04","source":"lmarena-agent"},
-        {"text":"vals-terminal-bench-4, glm-5.3: 38.9% (#25 of 71, 2026-12-02)","benchmark":"vals-terminal-bench-4","model":"glm-5.3","score":38.889,"unit":"%","rank":25,"of":71,"harness":null,"category":null,"date":"2026-12-02","source":"vals"},
-        {"text":"vals-index, glm-5.3: 58.4% (#19 of 45, 2026-12-03)","benchmark":"vals-index","model":"glm-5.3","score":58.4,"unit":"%","rank":19,"of":45,"harness":null,"category":null,"date":"2026-12-03","source":"vals"},
-        {"text":"livebench-long-agentic, glm-5.4: 41.3% (#21 of 45, 2026-11-06)","benchmark":"livebench-long-agentic","model":"glm-5.4","score":41.3,"unit":"%","rank":21,"of":45,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"},
-        {"text":"frontierswe, glm-5.3 (max): 30.2% (#15 of 27, 2026-12-07)","benchmark":"frontierswe","model":"glm-5.3","effort":"max","score":30.2,"unit":"%","rank":15,"of":27,"harness":null,"category":null,"date":"2026-12-07","source":"epoch"},
-        {"text":"livebench-coding, glm-5.4: 74.5% (#25 of 45, 2026-11-06)","benchmark":"livebench-coding","model":"glm-5.4","score":74.5,"unit":"%","rank":25,"of":45,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"}
+        {"text":"terminal-bench-4.1, glm-5.4 (max): 44.2% (#23 of 59, with Claude Code, 2026-12-02)","benchmark":"terminal-bench-4.1","model":"glm-5.4","effort":"max","score":44.24,"unit":"%","rank":23,"of":59,"harness":"claude","category":null,"date":"2026-12-02","source":"tbench"},
+        {"text":"webdev-arena, glm-5.4 (max): 1692.7 elo (#17 of 155, 2026-12-13)","benchmark":"webdev-arena","model":"glm-5.4","effort":"max","score":1692.7,"unit":"elo","rank":17,"of":155,"harness":null,"category":null,"date":"2026-12-13","source":"lmarena-webdev"},
+        {"text":"vals-terminal-bench-4, glm-5.4: 41.9% (#24 of 74, 2026-12-09)","benchmark":"vals-terminal-bench-4","model":"glm-5.4","score":41.919,"unit":"%","rank":24,"of":74,"harness":null,"category":null,"date":"2026-12-09","source":"vals"},
+        {"text":"agent-arena-rank, glm-5.4 (max): #30 of 70 (2026-12-12)","benchmark":"agent-arena-rank","model":"glm-5.4","effort":"max","score":null,"unit":null,"rank":30,"of":70,"harness":null,"category":null,"date":"2026-12-12","source":"lmarena-agent"},
+        {"text":"livebench-long-agentic, glm-5.4: 41.3% (#22 of 47, 2026-11-06)","benchmark":"livebench-long-agentic","model":"glm-5.4","score":41.3,"unit":"%","rank":22,"of":47,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"},
+        {"text":"frontierswe, glm-5.3 (max): 30.2% (#15 of 27, 2026-12-14)","benchmark":"frontierswe","model":"glm-5.3","effort":"max","score":30.2,"unit":"%","rank":15,"of":27,"harness":null,"category":null,"date":"2026-12-14","source":"epoch"},
+        {"text":"livebench-coding, glm-5.4: 74.5% (#27 of 47, 2026-11-06)","benchmark":"livebench-coding","model":"glm-5.4","score":74.5,"unit":"%","rank":27,"of":47,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"},
+        {"text":"vibe-code-bench-v1.1.1, glm-5.3: 66.3% (#33 of 56, 2026-12-11)","benchmark":"vibe-code-bench-v1.1.1","model":"glm-5.3","score":66.265,"unit":"%","rank":33,"of":56,"harness":null,"category":null,"date":"2026-12-11","source":"vals"}
       ],
       "latest": {"id":"glm-5.4","date":"2026-11-23"}
     },
@@ -298,18 +298,18 @@
       "id": "kimi",
       "match": "kimi",
       "vendor": "moonshot",
-      "tendencies": ["terminal-bench-4.1, kimi-k3.1-pro (max): 59.7% (#11 of 57, with Claude Code, 2026-10-24)", "vals-terminal-bench-4, kimi-k3.1-pro: 63.6% (#4 of 71, 2026-12-02)", "webdev-arena, kimi-k3.1-pro (max): 1680.7 elo (#18 of 151, 2026-12-04)", "agent-arena-rank, kimi-k3.1-pro (max): #21 of 71 (2026-12-04)", "vals-index, kimi-k3.1-pro: 60.9% (#16 of 45, 2026-12-03)", "vibe-code-bench-v1.1.1, kimi-k3.1-pro: 71.5% (#20 of 52, 2026-12-03)"],
-      "updated": "2026-12-07",
+      "tendencies": ["terminal-bench-4.1, kimi-k3.1-pro (max): 59.7% (#12 of 59, with Claude Code, 2026-10-24)", "vals-terminal-bench-4, kimi-k3.1-pro: 63.6% (#5 of 74, 2026-12-09)", "webdev-arena, kimi-k3.1-pro (max): 1682.3 elo (#21 of 155, 2026-12-13)", "agent-arena-rank, kimi-k3.1-pro (max): #22 of 70 (2026-12-12)", "vibe-code-bench-v1.1.1, kimi-k3.1-pro: 71.5% (#21 of 56, 2026-12-11)", "vals-index, kimi-k3.1-pro: 61.1% (#13 of 32, 2026-12-12)"],
+      "updated": "2026-12-14",
       "sources": ["tbench", "vals", "lmarena-webdev", "lmarena-agent", "livebench", "epoch"],
       "facts": [
-        {"text":"terminal-bench-4.1, kimi-k3.1-pro (max): 59.7% (#11 of 57, with Claude Code, 2026-10-24)","benchmark":"terminal-bench-4.1","model":"kimi-k3.1-pro","effort":"max","score":59.7,"unit":"%","rank":11,"of":57,"harness":"claude","category":null,"date":"2026-10-24","source":"tbench"},
-        {"text":"vals-terminal-bench-4, kimi-k3.1-pro: 63.6% (#4 of 71, 2026-12-02)","benchmark":"vals-terminal-bench-4","model":"kimi-k3.1-pro","score":63.636,"unit":"%","rank":4,"of":71,"harness":null,"category":null,"date":"2026-12-02","source":"vals"},
-        {"text":"webdev-arena, kimi-k3.1-pro (max): 1680.7 elo (#18 of 151, 2026-12-04)","benchmark":"webdev-arena","model":"kimi-k3.1-pro","effort":"max","score":1680.7,"unit":"elo","rank":18,"of":151,"harness":null,"category":null,"date":"2026-12-04","source":"lmarena-webdev"},
-        {"text":"agent-arena-rank, kimi-k3.1-pro (max): #21 of 71 (2026-12-04)","benchmark":"agent-arena-rank","model":"kimi-k3.1-pro","effort":"max","score":null,"unit":null,"rank":21,"of":71,"harness":null,"category":null,"date":"2026-12-04","source":"lmarena-agent"},
-        {"text":"vals-index, kimi-k3.1-pro: 60.9% (#16 of 45, 2026-12-03)","benchmark":"vals-index","model":"kimi-k3.1-pro","score":60.88,"unit":"%","rank":16,"of":45,"harness":null,"category":null,"date":"2026-12-03","source":"vals"},
-        {"text":"vibe-code-bench-v1.1.1, kimi-k3.1-pro: 71.5% (#20 of 52, 2026-12-03)","benchmark":"vibe-code-bench-v1.1.1","model":"kimi-k3.1-pro","score":71.457,"unit":"%","rank":20,"of":52,"harness":null,"category":null,"date":"2026-12-03","source":"vals"},
-        {"text":"livebench-long-agentic, kimi-k3.1-pro: 38.7% (#23 of 45, 2026-11-06)","benchmark":"livebench-long-agentic","model":"kimi-k3.1-pro","score":38.7,"unit":"%","rank":23,"of":45,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"},
-        {"text":"frontierswe, kimi-k3 (max): 25.9% (#17 of 27, 2026-12-07)","benchmark":"frontierswe","model":"kimi-k3","effort":"max","score":25.9,"unit":"%","rank":17,"of":27,"harness":null,"category":null,"date":"2026-12-07","source":"epoch"}
+        {"text":"terminal-bench-4.1, kimi-k3.1-pro (max): 59.7% (#12 of 59, with Claude Code, 2026-10-24)","benchmark":"terminal-bench-4.1","model":"kimi-k3.1-pro","effort":"max","score":59.7,"unit":"%","rank":12,"of":59,"harness":"claude","category":null,"date":"2026-10-24","source":"tbench"},
+        {"text":"vals-terminal-bench-4, kimi-k3.1-pro: 63.6% (#5 of 74, 2026-12-09)","benchmark":"vals-terminal-bench-4","model":"kimi-k3.1-pro","score":63.636,"unit":"%","rank":5,"of":74,"harness":null,"category":null,"date":"2026-12-09","source":"vals"},
+        {"text":"webdev-arena, kimi-k3.1-pro (max): 1682.3 elo (#21 of 155, 2026-12-13)","benchmark":"webdev-arena","model":"kimi-k3.1-pro","effort":"max","score":1682.3,"unit":"elo","rank":21,"of":155,"harness":null,"category":null,"date":"2026-12-13","source":"lmarena-webdev"},
+        {"text":"agent-arena-rank, kimi-k3.1-pro (max): #22 of 70 (2026-12-12)","benchmark":"agent-arena-rank","model":"kimi-k3.1-pro","effort":"max","score":null,"unit":null,"rank":22,"of":70,"harness":null,"category":null,"date":"2026-12-12","source":"lmarena-agent"},
+        {"text":"vibe-code-bench-v1.1.1, kimi-k3.1-pro: 71.5% (#21 of 56, 2026-12-11)","benchmark":"vibe-code-bench-v1.1.1","model":"kimi-k3.1-pro","score":71.457,"unit":"%","rank":21,"of":56,"harness":null,"category":null,"date":"2026-12-11","source":"vals"},
+        {"text":"vals-index, kimi-k3.1-pro: 61.1% (#13 of 32, 2026-12-12)","benchmark":"vals-index","model":"kimi-k3.1-pro","score":61.149,"unit":"%","rank":13,"of":32,"harness":null,"category":null,"date":"2026-12-12","source":"vals"},
+        {"text":"livebench-long-agentic, kimi-k3.1-pro: 38.7% (#25 of 47, 2026-11-06)","benchmark":"livebench-long-agentic","model":"kimi-k3.1-pro","score":38.7,"unit":"%","rank":25,"of":47,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"},
+        {"text":"frontierswe, kimi-k3 (max): 25.9% (#17 of 27, 2026-12-14)","benchmark":"frontierswe","model":"kimi-k3","effort":"max","score":25.9,"unit":"%","rank":17,"of":27,"harness":null,"category":null,"date":"2026-12-14","source":"epoch"}
       ],
       "latest": {"id":"kimi-k3.1-pro","date":"2026-10-23"}
     },
@@ -317,37 +317,37 @@
       "id": "deepseek",
       "match": "deepseek",
       "vendor": "deepseek",
-      "tendencies": ["terminal-bench-4.1, deepseek-v4.1-flash-1017 (max): 38.5% (#25 of 57, with Claude Code, 2026-10-17)", "webdev-arena, deepseek-v4.1-flash-20261017 (max): 1660.4 elo (#22 of 151, 2026-12-04)", "livebench-coding, deepseek-v4.1-flash-1017: 80.4% (#14 of 45, 2026-11-06)", "vibe-code-bench-v1.1.1, deepseek-v4.1-flash-1017: 74.6% (#17 of 52, 2026-12-03)", "vals-index, deepseek-v4.1-flash-1017: 59.7% (#17 of 45, 2026-12-03)", "vals-terminal-bench-4, deepseek-v4.1-flash-1017: 31.8% (#31 of 71, 2026-12-02)"],
-      "updated": "2026-12-04",
+      "tendencies": ["terminal-bench-4.1, deepseek-v4.1-flash-1017 (max): 38.5% (#27 of 59, with Claude Code, 2026-10-17)", "webdev-arena, deepseek-v4.1-flash-20261017 (max): 1655.9 elo (#26 of 155, 2026-12-13)", "livebench-coding, deepseek-v4.1-flash-1017: 80.4% (#15 of 47, 2026-11-06)", "vibe-code-bench-v1.1.1, deepseek-v4.1-flash-1017: 74.6% (#18 of 56, 2026-12-11)", "vals-terminal-bench-4, deepseek-v4.1-flash-1017: 31.8% (#34 of 74, 2026-12-09)", "vals-index, deepseek-v4.1-flash-1017: 59.7% (#15 of 32, 2026-12-12)"],
+      "updated": "2026-12-13",
       "sources": ["tbench", "lmarena-webdev", "livebench", "vals", "lmarena-agent"],
       "facts": [
-        {"text":"terminal-bench-4.1, deepseek-v4.1-flash-1017 (max): 38.5% (#25 of 57, with Claude Code, 2026-10-17)","benchmark":"terminal-bench-4.1","model":"deepseek-v4.1-flash-1017","effort":"max","score":38.48,"unit":"%","rank":25,"of":57,"harness":"claude","category":null,"date":"2026-10-17","source":"tbench"},
-        {"text":"webdev-arena, deepseek-v4.1-flash-20261017 (max): 1660.4 elo (#22 of 151, 2026-12-04)","benchmark":"webdev-arena","model":"deepseek-v4.1-flash-20261017","effort":"max","score":1660.4,"unit":"elo","rank":22,"of":151,"harness":null,"category":null,"date":"2026-12-04","source":"lmarena-webdev"},
-        {"text":"livebench-coding, deepseek-v4.1-flash-1017: 80.4% (#14 of 45, 2026-11-06)","benchmark":"livebench-coding","model":"deepseek-v4.1-flash-1017","score":80.4,"unit":"%","rank":14,"of":45,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"},
-        {"text":"vibe-code-bench-v1.1.1, deepseek-v4.1-flash-1017: 74.6% (#17 of 52, 2026-12-03)","benchmark":"vibe-code-bench-v1.1.1","model":"deepseek-v4.1-flash-1017","score":74.643,"unit":"%","rank":17,"of":52,"harness":null,"category":null,"date":"2026-12-03","source":"vals"},
-        {"text":"vals-index, deepseek-v4.1-flash-1017: 59.7% (#17 of 45, 2026-12-03)","benchmark":"vals-index","model":"deepseek-v4.1-flash-1017","score":59.661,"unit":"%","rank":17,"of":45,"harness":null,"category":null,"date":"2026-12-03","source":"vals"},
-        {"text":"vals-terminal-bench-4, deepseek-v4.1-flash-1017: 31.8% (#31 of 71, 2026-12-02)","benchmark":"vals-terminal-bench-4","model":"deepseek-v4.1-flash-1017","score":31.818,"unit":"%","rank":31,"of":71,"harness":null,"category":null,"date":"2026-12-02","source":"vals"},
-        {"text":"agent-arena-rank, deepseek-v4.1-flash-20261017 (max): #31 of 71 (2026-12-04)","benchmark":"agent-arena-rank","model":"deepseek-v4.1-flash-20261017","effort":"max","score":null,"unit":null,"rank":31,"of":71,"harness":null,"category":null,"date":"2026-12-04","source":"lmarena-agent"},
-        {"text":"livebench-long-agentic, deepseek-v4.1-flash-1017: 38.8% (#22 of 45, 2026-11-06)","benchmark":"livebench-long-agentic","model":"deepseek-v4.1-flash-1017","score":38.8,"unit":"%","rank":22,"of":45,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"}
+        {"text":"terminal-bench-4.1, deepseek-v4.1-flash-1017 (max): 38.5% (#27 of 59, with Claude Code, 2026-10-17)","benchmark":"terminal-bench-4.1","model":"deepseek-v4.1-flash-1017","effort":"max","score":38.48,"unit":"%","rank":27,"of":59,"harness":"claude","category":null,"date":"2026-10-17","source":"tbench"},
+        {"text":"webdev-arena, deepseek-v4.1-flash-20261017 (max): 1655.9 elo (#26 of 155, 2026-12-13)","benchmark":"webdev-arena","model":"deepseek-v4.1-flash-20261017","effort":"max","score":1655.9,"unit":"elo","rank":26,"of":155,"harness":null,"category":null,"date":"2026-12-13","source":"lmarena-webdev"},
+        {"text":"livebench-coding, deepseek-v4.1-flash-1017: 80.4% (#15 of 47, 2026-11-06)","benchmark":"livebench-coding","model":"deepseek-v4.1-flash-1017","score":80.4,"unit":"%","rank":15,"of":47,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"},
+        {"text":"vibe-code-bench-v1.1.1, deepseek-v4.1-flash-1017: 74.6% (#18 of 56, 2026-12-11)","benchmark":"vibe-code-bench-v1.1.1","model":"deepseek-v4.1-flash-1017","score":74.643,"unit":"%","rank":18,"of":56,"harness":null,"category":null,"date":"2026-12-11","source":"vals"},
+        {"text":"vals-terminal-bench-4, deepseek-v4.1-flash-1017: 31.8% (#34 of 74, 2026-12-09)","benchmark":"vals-terminal-bench-4","model":"deepseek-v4.1-flash-1017","score":31.818,"unit":"%","rank":34,"of":74,"harness":null,"category":null,"date":"2026-12-09","source":"vals"},
+        {"text":"vals-index, deepseek-v4.1-flash-1017: 59.7% (#15 of 32, 2026-12-12)","benchmark":"vals-index","model":"deepseek-v4.1-flash-1017","score":59.702,"unit":"%","rank":15,"of":32,"harness":null,"category":null,"date":"2026-12-12","source":"vals"},
+        {"text":"livebench-long-agentic, deepseek-v4.1-flash-1017: 38.8% (#24 of 47, 2026-11-06)","benchmark":"livebench-long-agentic","model":"deepseek-v4.1-flash-1017","score":38.8,"unit":"%","rank":24,"of":47,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"},
+        {"text":"agent-arena-rank, deepseek-v4.1-flash-20261017 (max): #37 of 70 (2026-12-12)","benchmark":"agent-arena-rank","model":"deepseek-v4.1-flash-20261017","effort":"max","score":null,"unit":null,"rank":37,"of":70,"harness":null,"category":null,"date":"2026-12-12","source":"lmarena-agent"}
       ],
-      "latest": {"id":"deepseek-flash","date":"2026-10-17"}
+      "latest": {"id":"deepseek-flash","date":"2026-12-14"}
     },
     {
       "id": "grok",
       "match": "grok",
       "vendor": "xai",
-      "tendencies": ["webdev-arena, grok-4.7 (xhigh): 1640.7 elo (#27 of 151, 2026-12-04)", "agent-arena-rank, grok-4.7 (xhigh): #25 of 71 (2026-12-04)", "terminal-bench-4.1, grok-4.7 (xhigh): 38.8% (#24 of 57, 2026-09-21)", "livebench-long-agentic, grok-4.7: 45.3% (#19 of 45, 2026-11-06)", "vibe-code-bench-v1.1.1, grok-4.7: 69.1% (#22 of 52, 2026-12-03)", "vals-terminal-bench-4, grok-4.7: 28.8% (#34 of 71, 2026-12-02)"],
-      "updated": "2026-12-04",
-      "sources": ["lmarena-webdev", "lmarena-agent", "tbench", "livebench", "vals"],
+      "tendencies": ["webdev-arena, grok-4.7 (xhigh): 1640.1 elo (#31 of 155, 2026-12-13)", "agent-arena-rank, grok-4.7 (xhigh): #25 of 70 (2026-12-12)", "livebench-long-agentic, grok-4.7: 45.3% (#20 of 47, 2026-11-06)", "vibe-code-bench-v1.1.1, grok-4.7: 69.1% (#24 of 56, 2026-12-11)", "terminal-bench-4.1, grok-4.7 (xhigh): 38.8% (#26 of 59, 2026-09-21)", "vals-terminal-bench-4, grok-4.7: 28.8% (#37 of 74, 2026-12-09)"],
+      "updated": "2026-12-14",
+      "sources": ["lmarena-webdev", "lmarena-agent", "livebench", "vals", "tbench", "epoch"],
       "facts": [
-        {"text":"webdev-arena, grok-4.7 (xhigh): 1640.7 elo (#27 of 151, 2026-12-04)","benchmark":"webdev-arena","model":"grok-4.7","effort":"xhigh","score":1640.7,"unit":"elo","rank":27,"of":151,"harness":null,"category":null,"date":"2026-12-04","source":"lmarena-webdev"},
-        {"text":"agent-arena-rank, grok-4.7 (xhigh): #25 of 71 (2026-12-04)","benchmark":"agent-arena-rank","model":"grok-4.7","effort":"xhigh","score":null,"unit":null,"rank":25,"of":71,"harness":null,"category":null,"date":"2026-12-04","source":"lmarena-agent"},
-        {"text":"terminal-bench-4.1, grok-4.7 (xhigh): 38.8% (#24 of 57, 2026-09-21)","benchmark":"terminal-bench-4.1","model":"grok-4.7","effort":"xhigh","score":38.79,"unit":"%","rank":24,"of":57,"harness":null,"category":null,"date":"2026-09-21","source":"tbench"},
-        {"text":"livebench-long-agentic, grok-4.7: 45.3% (#19 of 45, 2026-11-06)","benchmark":"livebench-long-agentic","model":"grok-4.7","score":45.3,"unit":"%","rank":19,"of":45,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"},
-        {"text":"vibe-code-bench-v1.1.1, grok-4.7: 69.1% (#22 of 52, 2026-12-03)","benchmark":"vibe-code-bench-v1.1.1","model":"grok-4.7","score":69.074,"unit":"%","rank":22,"of":52,"harness":null,"category":null,"date":"2026-12-03","source":"vals"},
-        {"text":"vals-terminal-bench-4, grok-4.7: 28.8% (#34 of 71, 2026-12-02)","benchmark":"vals-terminal-bench-4","model":"grok-4.7","score":28.788,"unit":"%","rank":34,"of":71,"harness":null,"category":null,"date":"2026-12-02","source":"vals"},
-        {"text":"livebench-coding, grok-4.6: 76.7% (#23 of 45, 2026-11-06)","benchmark":"livebench-coding","model":"grok-4.6","score":76.7,"unit":"%","rank":23,"of":45,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"},
-        {"text":"vals-index, grok-4.7: 56.5% (#24 of 45, 2026-12-03)","benchmark":"vals-index","model":"grok-4.7","score":56.528,"unit":"%","rank":24,"of":45,"harness":null,"category":null,"date":"2026-12-03","source":"vals"}
+        {"text":"webdev-arena, grok-4.7 (xhigh): 1640.1 elo (#31 of 155, 2026-12-13)","benchmark":"webdev-arena","model":"grok-4.7","effort":"xhigh","score":1640.1,"unit":"elo","rank":31,"of":155,"harness":null,"category":null,"date":"2026-12-13","source":"lmarena-webdev"},
+        {"text":"agent-arena-rank, grok-4.7 (xhigh): #25 of 70 (2026-12-12)","benchmark":"agent-arena-rank","model":"grok-4.7","effort":"xhigh","score":null,"unit":null,"rank":25,"of":70,"harness":null,"category":null,"date":"2026-12-12","source":"lmarena-agent"},
+        {"text":"livebench-long-agentic, grok-4.7: 45.3% (#20 of 47, 2026-11-06)","benchmark":"livebench-long-agentic","model":"grok-4.7","score":45.3,"unit":"%","rank":20,"of":47,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"},
+        {"text":"vibe-code-bench-v1.1.1, grok-4.7: 69.1% (#24 of 56, 2026-12-11)","benchmark":"vibe-code-bench-v1.1.1","model":"grok-4.7","score":69.074,"unit":"%","rank":24,"of":56,"harness":null,"category":null,"date":"2026-12-11","source":"vals"},
+        {"text":"terminal-bench-4.1, grok-4.7 (xhigh): 38.8% (#26 of 59, 2026-09-21)","benchmark":"terminal-bench-4.1","model":"grok-4.7","effort":"xhigh","score":38.79,"unit":"%","rank":26,"of":59,"harness":null,"category":null,"date":"2026-09-21","source":"tbench"},
+        {"text":"vals-terminal-bench-4, grok-4.7: 28.8% (#37 of 74, 2026-12-09)","benchmark":"vals-terminal-bench-4","model":"grok-4.7","score":28.788,"unit":"%","rank":37,"of":74,"harness":null,"category":null,"date":"2026-12-09","source":"vals"},
+        {"text":"livebench-coding, grok-4.6: 76.7% (#25 of 47, 2026-11-06)","benchmark":"livebench-coding","model":"grok-4.6","score":76.7,"unit":"%","rank":25,"of":47,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"},
+        {"text":"frontierswe, grok-4.7 (xhigh): 29.5% (#16 of 27, 2026-12-14)","benchmark":"frontierswe","model":"grok-4.7","effort":"xhigh","score":29.5,"unit":"%","rank":16,"of":27,"harness":null,"category":null,"date":"2026-12-14","source":"epoch"}
       ],
       "latest": {"id":"grok-4.7","date":"2026-09-21"}
     },
@@ -355,14 +355,14 @@
       "id": "gemma",
       "vendor": "google",
       "match": "gemma",
-      "updated": "2026-12-04",
-      "tendencies": ["webdev-arena, gemma-4-31b: 1371 elo (#114 of 151, 2026-12-04)", "livebench-coding, gemma-4-31b: 20.3% (#45 of 45, 2026-11-06)", "livebench-long-agentic, gemma-4-31b: 8.5% (#45 of 45, 2026-11-06)"],
+      "updated": "2026-12-13",
+      "tendencies": ["webdev-arena, gemma-4-31b: 1371.2 elo (#118 of 155, 2026-12-13)", "livebench-coding, gemma-4-31b: 20.3% (#47 of 47, 2026-11-06)", "livebench-long-agentic, gemma-4-31b: 8.5% (#47 of 47, 2026-11-06)"],
       "sources": ["lmarena-webdev", "livebench"],
       "auto": true,
       "facts": [
-        {"text":"webdev-arena, gemma-4-31b: 1371 elo (#114 of 151, 2026-12-04)","benchmark":"webdev-arena","model":"gemma-4-31b","score":1371,"unit":"elo","rank":114,"of":151,"harness":null,"category":null,"date":"2026-12-04","source":"lmarena-webdev"},
-        {"text":"livebench-coding, gemma-4-31b: 20.3% (#45 of 45, 2026-11-06)","benchmark":"livebench-coding","model":"gemma-4-31b","score":20.3,"unit":"%","rank":45,"of":45,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"},
-        {"text":"livebench-long-agentic, gemma-4-31b: 8.5% (#45 of 45, 2026-11-06)","benchmark":"livebench-long-agentic","model":"gemma-4-31b","score":8.5,"unit":"%","rank":45,"of":45,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"}
+        {"text":"webdev-arena, gemma-4-31b: 1371.2 elo (#118 of 155, 2026-12-13)","benchmark":"webdev-arena","model":"gemma-4-31b","score":1371.2,"unit":"elo","rank":118,"of":155,"harness":null,"category":null,"date":"2026-12-13","source":"lmarena-webdev"},
+        {"text":"livebench-coding, gemma-4-31b: 20.3% (#47 of 47, 2026-11-06)","benchmark":"livebench-coding","model":"gemma-4-31b","score":20.3,"unit":"%","rank":47,"of":47,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"},
+        {"text":"livebench-long-agentic, gemma-4-31b: 8.5% (#47 of 47, 2026-11-06)","benchmark":"livebench-long-agentic","model":"gemma-4-31b","score":8.5,"unit":"%","rank":47,"of":47,"harness":null,"category":null,"date":"2026-11-06","source":"livebench"}
       ],
       "latest": {"id":"gemma-4-26b-a4b-it","date":"2026-04-02"}
     },
@@ -388,13 +388,13 @@
     }
   ],
   "sourceMeta": {
-    "lmarena-webdev": {"title":"Arena (formerly LMArena) Code Arena","kind":"data","licence":"CC-BY-4.0","attribution":{"creator":"Arena Intelligence, Inc. (lmarena-ai)","licenceUrl":"https://creativecommons.org/licenses/by/4.0/","modified":"ratings rounded to 0.1, model names normalised, subset (overall category of the latest leaderboard)"},"ttlDays":45,"newest":"2026-12-04","checked":"2026-12-07","ok":true,"lastOk":"2026-12-07"},
-    "lmarena-agent": {"title":"Arena (formerly LMArena) Agent Arena","kind":"data","licence":"CC-BY-4.0","attribution":{"creator":"Arena Intelligence, Inc. (lmarena-ai)","licenceUrl":"https://creativecommons.org/licenses/by/4.0/","modified":"score replaced by its rank, model names normalised, subset (overall category of the latest leaderboard)"},"ttlDays":45,"newest":"2026-12-04","checked":"2026-12-07","ok":true,"lastOk":"2026-12-07"},
-    "epoch": {"title":"Epoch AI benchmarking hub","kind":"data","licence":"CC-BY-4.0 (Epoch AI compilation); upstream results from cursor.com/cursorbench, frontierswe.com, deepswe.datacurve.ai, no licence stated","attribution":{"creator":"Epoch AI","licenceUrl":"https://creativecommons.org/licenses/by/4.0/","citation":"Epoch AI, 'Capabilities & benchmarking'. Published online at epoch.ai. Retrieved from 'https://epoch.ai/benchmarks' [online resource].","citationUrl":"https://epoch.ai/benchmarks","modified":"scores rounded to 0.1 point, model names normalised, subset (cursorbench, frontierswe and deepswe files only)","upstream":{"cursorbench":"https://cursor.com/cursorbench","frontierswe":"https://www.frontierswe.com/","deepswe":"https://deepswe.datacurve.ai/"}},"ttlDays":45,"newest":"2026-12-07","checked":"2026-12-07","ok":true,"lastOk":"2026-12-07"},
-    "livebench": {"title":"LiveBench 2.0","kind":"data","licence":"no licence found; facts only; checked 2026-11-19","attribution":{"creator":"LiveBench (White et al., ICLR 2025)","citation":"Colin White et al., \"LiveBench: A Challenging, Contamination-Free LLM Benchmark\", ICLR 2025.","citationUrl":"https://arxiv.org/abs/2406.19314","modified":"model names normalised, subset (coding and long_agentic columns of the newest release)"},"ttlDays":45,"newest":"2026-11-06","checked":"2026-12-07","ok":true,"lastOk":"2026-12-07"},
-    "tbench": {"title":"Terminal-Bench leaderboard (Harbor Hub public API)","kind":"data","licence":"facts; public read API documented for display; repo Apache-2.0; no site terms (checked 2026-11-19)","attribution":{"creator":"Terminal-Bench (Stanford / Harbor / Laude Institute)","citation":"https://github.com/harbor-framework/terminal-bench/blob/main/CITATION.cff"},"ttlDays":45,"newest":"2026-12-05","checked":"2026-12-07","ok":true,"lastOk":"2026-12-07"},
-    "vals": {"title":"Vals AI benchmarks","kind":"html","licence":"no licence found; facts only; checked 2026-11-19","ttlDays":45,"newest":"2026-12-03","checked":"2026-12-07","ok":true,"lastOk":"2026-12-07"},
-    "npm": {"title":"npm registry (harness releases)","kind":"data","licence":"public package metadata","ttlDays":30,"newest":"2026-12-07","checked":"2026-12-07","ok":true},
-    "models-dev": {"title":"models.dev model catalog","kind":"data","licence":"MIT","ttlDays":30,"newest":"2026-12-04","checked":"2026-12-07","ok":true}
+    "lmarena-webdev": {"title":"Arena (formerly LMArena) Code Arena","kind":"data","licence":"CC-BY-4.0","attribution":{"creator":"Arena Intelligence, Inc. (lmarena-ai)","licenceUrl":"https://creativecommons.org/licenses/by/4.0/","modified":"ratings rounded to 0.1, model names normalised, subset (overall category of the latest leaderboard)"},"ttlDays":45,"newest":"2026-12-13","checked":"2026-12-14","ok":true,"lastOk":"2026-12-14"},
+    "lmarena-agent": {"title":"Arena (formerly LMArena) Agent Arena","kind":"data","licence":"CC-BY-4.0","attribution":{"creator":"Arena Intelligence, Inc. (lmarena-ai)","licenceUrl":"https://creativecommons.org/licenses/by/4.0/","modified":"score replaced by its rank, model names normalised, subset (overall category of the latest leaderboard)"},"ttlDays":45,"newest":"2026-12-12","checked":"2026-12-14","ok":true,"lastOk":"2026-12-14"},
+    "epoch": {"title":"Epoch AI benchmarking hub","kind":"data","licence":"CC-BY-4.0 (Epoch AI compilation); upstream results from cursor.com/cursorbench, frontierswe.com, deepswe.datacurve.ai, no licence stated","attribution":{"creator":"Epoch AI","licenceUrl":"https://creativecommons.org/licenses/by/4.0/","citation":"Epoch AI, 'Capabilities & benchmarking'. Published online at epoch.ai. Retrieved from 'https://epoch.ai/benchmarks' [online resource].","citationUrl":"https://epoch.ai/benchmarks","modified":"scores rounded to 0.1 point, model names normalised, subset (cursorbench, frontierswe and deepswe files only)","upstream":{"cursorbench":"https://cursor.com/cursorbench","frontierswe":"https://www.frontierswe.com/","deepswe":"https://deepswe.datacurve.ai/"}},"ttlDays":45,"newest":"2026-12-14","checked":"2026-12-14","ok":true,"lastOk":"2026-12-14"},
+    "livebench": {"title":"LiveBench 2.0","kind":"data","licence":"no licence found; facts only; checked 2026-11-19","attribution":{"creator":"LiveBench (White et al., ICLR 2025)","citation":"Colin White et al., \"LiveBench: A Challenging, Contamination-Free LLM Benchmark\", ICLR 2025.","citationUrl":"https://arxiv.org/abs/2406.19314","modified":"model names normalised, subset (coding and long_agentic columns of the newest release)"},"ttlDays":45,"newest":"2026-11-06","checked":"2026-12-14","ok":true,"lastOk":"2026-12-14"},
+    "tbench": {"title":"Terminal-Bench leaderboard (Harbor Hub public API)","kind":"data","licence":"facts; public read API documented for display; repo Apache-2.0; no site terms (checked 2026-11-19)","attribution":{"creator":"Terminal-Bench (Stanford / Harbor / Laude Institute)","citation":"https://github.com/harbor-framework/terminal-bench/blob/main/CITATION.cff"},"ttlDays":45,"newest":"2026-12-12","checked":"2026-12-14","ok":true,"lastOk":"2026-12-14"},
+    "vals": {"title":"Vals AI benchmarks","kind":"html","licence":"no licence found; facts only; checked 2026-11-19","ttlDays":45,"newest":"2026-12-12","checked":"2026-12-14","ok":true,"lastOk":"2026-12-14"},
+    "npm": {"title":"npm registry (harness releases)","kind":"data","licence":"public package metadata","ttlDays":30,"newest":"2026-12-12","checked":"2026-12-14","ok":true},
+    "models-dev": {"title":"models.dev model catalog","kind":"data","licence":"MIT","ttlDays":30,"newest":"2026-12-14","checked":"2026-12-14","ok":true}
   }
 }
