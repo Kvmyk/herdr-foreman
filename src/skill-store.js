@@ -31,6 +31,10 @@ const LOCAL_SKIP = new Set(['.git', 'node_modules']);
 const GIT_KEEP_ENV = new Set(['GIT_SSL_CAINFO', 'GIT_SSL_CAPATH', 'GIT_PROXY_SSL_CAINFO', 'GIT_HTTP_PROXY_AUTHMETHOD', 'GIT_CONFIG_NOSYSTEM']);
 const dropEnv = (key) => key === 'SSH_ASKPASS' || (key.startsWith('GIT_') && !GIT_KEEP_ENV.has(key));
 
+// Files an agent or a person could run, for showing before an install.
+const SCRIPT_NAME = /\.(?:sh|bash|zsh|fish|ksh|command|ps1|psm1|bat|cmd|com|exe|msi|vbs|wsf|jse?|[mc]js|jsx|[mc]?ts|tsx|pyw?|pyz|rb|pl|php|lua|jar|scpt|applescript)$/i;
+const looksRunnable = (file, data) => file.mode === '100755' || SCRIPT_NAME.test(file.path) || data.toString('latin1', 0, 2) === '#!';
+
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 const blobOid = (data) => createHash('sha1').update(`blob ${data.length}\0`).update(data).digest('hex');
 
@@ -404,8 +408,11 @@ export function createSkillStore({ paths, run = realRun, repoUrl = githubUrl, al
 
   // Fetch a catalog entry ({ id, repo, commit, path, tree, license }) and put
   // it in the store. Resolves to verifySkill's answer; throws, leaving nothing
-  // behind, when anything about it is not as the catalog says.
-  async function installSkill(entry) {
+  // behind, when anything about it is not as the catalog says. confirm, when
+  // given, is awaited with what would be installed: { files, count, bytes,
+  // scripts }, files and scripts being lists of { path, size, mode }. Any answer
+  // but a true one throws DECLINED. Not asked when this version is already there.
+  async function installSkill(entry, { confirm = null } = {}) {
     checkEntry(entry);
     const { id, commit, tree } = entry;
     const url = repoUrl(entry.repo);
@@ -413,12 +420,25 @@ export function createSkillStore({ paths, run = realRun, repoUrl = githubUrl, al
     const dest = path.join(home, commit);
     const present = verifyVersion(id, commit, tree);
     if (present.ok) return present;
-    if (lstat(home) && !isFolder(home)) throw fail('BAD_SKILL', `${home} is a link or a file, not a folder; remove it first`);
+    const checkHome = () => {
+      if (lstat(home) && !isFolder(home)) throw fail('BAD_SKILL', `${home} is a link or a file, not a folder; remove it first`);
+    };
+    checkHome();
 
+    const madeRoot = !lstat(root);
     fsx.mkdirSync(root, { recursive: true });
     removeStale();
     // In the store itself: a rename from the system's temp folder fails across drives.
     const tmp = path.join(root, TMP + randomUUID());
+    // rmdir only removes an empty folder: one that holds a skill stays.
+    const removeEmpty = (dir) => {
+      try { fsx.rmdirSync(dir); } catch { /* in use, or was never made */ }
+    };
+    const cleanUp = () => {
+      discard(tmp);
+      removeEmpty(home);
+      if (madeRoot) removeEmpty(root);
+    };
     try {
       const repo = path.join(tmp, 'repo');
       fsx.mkdirSync(repo, { recursive: true });
@@ -431,6 +451,18 @@ export function createSkillStore({ paths, run = realRun, repoUrl = githubUrl, al
       const files = parseTree(await git.text(['ls-tree', '-r', '-l', '-z', '--full-tree', tree]), id);
       const contents = await git.blobs(files.map((f) => f.oid), files.reduce((sum, f) => sum + f.size, 0));
       checkLimits(contents.length, contents.reduce((sum, data) => sum + data.length, 0), INSTALL_LIMITS, id);
+
+      if (confirm) {
+        // The contents are in memory, so nothing is on disk while a person decides,
+        // even if they end foreman at the question.
+        cleanUp();
+        const listed = files.map(({ path: rel, size, mode }) => ({ path: rel, size, mode }));
+        const answer = await confirm({
+          files: listed, count: listed.length, bytes: listed.reduce((sum, f) => sum + f.size, 0), scripts: listed.filter((f, i) => looksRunnable(f, contents[i])),
+        });
+        if (!answer) throw fail('DECLINED', `${id} was not installed: not confirmed`);
+        checkHome();
+      }
 
       const ready = path.join(tmp, 'ready');
       files.forEach((f, i) => writeNew(path.join(ready, 'files'), f.path, contents[i], f.mode === '100755'));
@@ -450,9 +482,7 @@ export function createSkillStore({ paths, run = realRun, repoUrl = githubUrl, al
         }
       }
     } finally {
-      discard(tmp);
-      // Only succeeds when the folder is empty: a failed first install.
-      try { fsx.rmdirSync(home); } catch { /* it holds a version, or was never made */ }
+      cleanUp();
     }
     const installed = verifyVersion(id, commit, tree);
     if (!installed.ok) throw fail('BAD_SKILL', `${id}: ${installed.reason}`);

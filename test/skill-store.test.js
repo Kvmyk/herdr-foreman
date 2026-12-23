@@ -135,6 +135,63 @@ test('an installed skill is usable right away, also by a store opened later', as
   assert.equal(store.copySkill({ worktree, id: 'demo' }).files, 2);
 });
 
+test('confirm sees what would be installed, with nothing on disk yet, and a yes installs it', async (t) => {
+  const repo = sourceRepo(t, {
+    'skills/demo/SKILL.md': SKILL, 'skills/demo/data.json': '{}', 'skills/demo/notes.txt': 'see #!\n',
+    'skills/demo/a.py': 'x', 'skills/demo/b.PS1': 'x', 'skills/demo/lib/c.mjs': 'x', 'skills/demo/d.cmd': 'x', 'skills/demo/shebang': '#!/bin/sh\n', 'skills/demo/mode': 'x',
+  });
+  git(repo, 'update-index', '--chmod=+x', 'skills/demo/mode');
+  git(repo, 'commit', '-qm', 'mode');
+  const { home, store } = makeStore(t);
+  const asked = [];
+  const confirm = async (what) => {
+    asked.push(what);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(fs.readdirSync(home), []);
+    return true;
+  };
+  assert.equal((await store.installSkill(entryOf(repo), { confirm })).ok, true);
+  assert.equal(store.listInstalled()[0].files, 9);
+  const [what] = asked;
+  assert.deepEqual(Object.keys(what).sort(), ['bytes', 'count', 'files', 'scripts']);
+  assert.equal(what.count, 9);
+  assert.equal(what.files.length, 9);
+  assert.equal(what.bytes, what.files.reduce((sum, f) => sum + f.size, 0));
+  assert.deepEqual(what.files.find((f) => f.path === 'SKILL.md'), { path: 'SKILL.md', size: SKILL.length, mode: '100644' });
+  assert.deepEqual(what.scripts.map((f) => f.path).sort(), ['a.py', 'b.PS1', 'd.cmd', 'lib/c.mjs', 'mode', 'shebang']);
+  assert.deepEqual(what.scripts.find((f) => f.path === 'mode'), { path: 'mode', size: 1, mode: '100755' });
+
+  // Already there: nothing to ask.
+  await store.installSkill(entryOf(repo), { confirm: () => assert.fail('asked again') });
+});
+
+test('a no, or a confirm that fails, leaves nothing behind', async (t) => {
+  const repo = sourceRepo(t);
+  const entry = entryOf(repo);
+  const { home, root, store } = makeStore(t);
+  for (const answer of [false, undefined, null]) {
+    await assert.rejects(store.installSkill(entry, { confirm: async () => answer }), { code: 'DECLINED', message: /demo was not installed/ });
+    assert.deepEqual(fs.readdirSync(home), []);
+  }
+  await assert.rejects(store.installSkill(entry, { confirm: () => { throw new Error('terminal closed'); } }), /terminal closed/);
+  assert.deepEqual(fs.readdirSync(home), []);
+
+  // An update that is declined keeps the version that is there.
+  await store.installSkill(entry);
+  writeFiles(repo, { 'skills/demo/SKILL.md': 'newer\n' });
+  git(repo, 'commit', '-qam', 'newer');
+  await assert.rejects(store.installSkill(entryOf(repo), { confirm: () => false }), { code: 'DECLINED' });
+  assert.deepEqual(leftovers(root), ['demo']);
+  assert.equal(store.verifySkill('demo', entry).ok, true);
+});
+
+test('confirm is not asked about a skill that fails the checks', async (t) => {
+  const confirm = () => assert.fail('asked');
+  const { store } = makeStore(t);
+  await assert.rejects(store.installSkill(entryOf(sourceRepo(t), { tree: 'b'.repeat(40) }), { confirm }), { code: 'BAD_SKILL' });
+  await assert.rejects(store.installSkill(entryOf(sourceRepo(t, { 'skills/demo/readme.md': 'x' })), { confirm }), { code: 'BAD_SKILL' });
+});
+
 test('FOREMAN_HOME decides where skills are kept', async (t) => {
   const home = temp(t);
   const store = createSkillStore({ paths: pathsOf({ env: { FOREMAN_HOME: home }, homedir: '/nowhere' }), repoUrl: (r) => r, allowProtocol: 'file' });
@@ -322,7 +379,7 @@ test('names that leave the folder or mean something else on another system are r
     await assert.rejects(store.installSkill(rawEntry(repo, entries)), { code: 'BAD_SKILL', message: /path|same file/ }, label);
     assert.deepEqual(leftovers(root), [], label);
   }
-  assert.deepEqual(fs.readdirSync(home), ['skills']);
+  assert.deepEqual(fs.readdirSync(home), []);
   await assert.rejects(makeStore(t).store.installSkill(rawEntry(repo, cases['parent folder'])), { code: 'SKILL_FETCH', message: /fsck/ });
 });
 
