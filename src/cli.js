@@ -58,7 +58,7 @@ Set up and check:
   agents                               agents installed here: signed in? which models?
   config                               the settings in use, and where foreman keeps its files
   skills                               skills and agent commands you can point at in a task with /name
-  skills stack                         what this project is built with, and tested skills that fit it
+  skills stack                         what this project is built with, and hand-picked skills that fit it
   skills add|remove <id>               install one of those for workers and your own agents, or undo that
 
 Follow and finish runs:

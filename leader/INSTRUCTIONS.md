@@ -30,6 +30,7 @@ Run `foreman brief --json`. It contains:
 - `unavailable`: agents left out, with `reason`. Tell the user why in one sentence.
 - `harnesses` and `families`: strengths, `release` (newest version of the program) and dated facts. A family's `tendencies` are dated benchmark facts (score, rank, harness, date); `latest` is its newest model. `stale: true`: its newest fact is older than 90 days. `unproven: true`: no facts at all, so give it a smaller part.
 - `rules`, `categories`, `modelFacts` (context size, price per million tokens), `stats` (the user's own results; `trusted` from 5 results) and `maxWorkers`.
+- `skills` (missing when the user turned it off): the `stacks` found in this project and `candidates` from foreman's catalog, with the `categories` they are for, whether they are `installed`, and what each `requires`. Its `stats`, when present, compare parts done with a skill and `withoutSkill` in the same category: a hint, not proof.
 
 ## Step 1: read the repository
 
@@ -44,12 +45,16 @@ Recipes: if the repo has a `.foreman-recipes/` folder, or there is a `recipes/` 
 1. Split the task into parts, each with one category from `categories`. For each part, write down the files it will write and the parts it needs first (prerequisites). If two parts write the same file, merge them or give the file to one of them; say so in the plan. A part that needs another part's result is spawned (or briefed) only after that part is done.
 2. Use as many workers as there are parts that can run in parallel, at most `maxWorkers`. Three focused workers beat five scattered ones; a small task may need one.
 3. Choose harness + model + effort for each part. Trusted `stats` come first; otherwise follow `rules`, `harnesses` and `families`.
-4. Pick the path:
+4. Choose 0, 1 or 2 skills for each part, with the reason in a few words. No skill is a normal choice: small parts and `docs` parts get none, and a skill has to match the part's category and what it really needs.
+   - A skill the user named with `/name` always comes first and counts toward the two. If they named more than two for one part, pass the rest by path in the brief, as in Step 4.
+   - Never give a worker two skills for the same thing (for example two debugging methods, or the user's own review skill and one from the catalog).
+   - Pick only `installed` candidates, and check that this computer has what one `requires`. When a candidate that is not installed would fit, show the user one line, "`foreman skills add <id>` would add a skill for this", and go on without it. Never run `foreman skills add` or `foreman skills remove` yourself, with or without `--yes`: installing is the user's decision.
+5. Pick the path:
    - **Direct path:** the task is concrete (it says what to change, not "find what could be better") and fits one or two parts. Skip Steps 4 and 5: after Step 3, send each worker the implementation brief of Step 6 with `foreman prompt` (there are no proposals to dispatch), with the task itself (or its part of it) as its item, then go on from Step 6's `foreman wait --phase implement`. The user approves once, at Step 8. In the journal, count it as one item proposed and approved per worker.
    - **Full path:** everything else, and always for open-ended tasks, reviews and audits: Steps 4 to 9 in order.
    When unsure, take the full path.
-5. Estimate the cost per worker and in total: tokens from `stats` (`avgCostUsd` for that agent and category when there is one), otherwise a rough guess from the part's size and the price per million tokens in `modelFacts`. Round it ("~$0.50", "~$2"); say "unknown" when there is nothing to go on. Add a one-line note when a worker uses a premium model or `high` effort or above, since that is where most of the cost goes.
-6. Show the plan for information (do not wait for approval). One short line per worker, no wide table: worker name, part, category, agent, model, effort, files it writes, estimated cost, and a short reason. Then one line: the path (direct or full) and the total estimate.
+6. Estimate the cost per worker and in total: tokens from `stats` (`avgCostUsd` for that agent and category when there is one), otherwise a rough guess from the part's size and the price per million tokens in `modelFacts`. Round it ("~$0.50", "~$2"); say "unknown" when there is nothing to go on. Add a one-line note when a worker uses a premium model or `high` effort or above, since that is where most of the cost goes.
+7. Show the plan for information (do not wait for approval). One short line per worker, no wide table: worker name, part, category, agent, model, effort, skills (or "no skill") and why, files it writes, estimated cost, and a short reason. Then one line: the path (direct or full) and the total estimate.
 
 ## Step 3: open the workers
 
@@ -61,13 +66,16 @@ When the prompt says the user chose a base branch, add `--base <branch>` to the 
 
 Name the run once, with the first spawn: `--branch <type>/<name>`, a Conventional Commits type (`feat`, `fix`, `docs`, `refactor`, `test`, `perf`, `chore`) and a short English kebab-case name of at most 40 characters, for example `feat/auto-accept-workers`. Later spawns of the same task leave `--branch` out. Workers get branches `wip/<name>/<worker>`.
 
-Run `foreman spawn --task <slug> --branch <type>/<name> [--auto] [--effort <level>] <name>=<kind>[:<model>] ...`; spawn groups that need different efforts in separate calls. Use short lowercase names (`sec1`, `test1`). Claude workers start lean (no MCP servers, but with the user's skills); add `--full` only for a worker that needs them, for example to test a web app in the browser.
+Run `foreman spawn --task <slug> --branch <type>/<name> [--auto] [--effort <level>] [--skills "<name>=<id>+<id>,<name>=<id>"] <name>=<kind>[:<model>] ...`; spawn groups that need different efforts in separate calls. Use short lowercase names (`sec1`, `test1`). Claude workers start lean (no MCP servers, but with the user's skills); add `--full` only for a worker that needs them, for example to test a web app in the browser.
+
+`--skills` takes the skills you chose in Step 2, at most 2 per worker, also the user's own skills by name (not commands). foreman checks them before it creates anything and copies them into the worktree. If it refuses one, tell the user why in one line and spawn without it.
 
 The JSON lists per worker:
 
 - `paneId`;
 - `worktree`: its own copy of the repository on its own branch;
-- `reportDir`: `.foreman` inside the worktree. It is excluded from git, so writing there needs no permission and never lands in a commit.
+- `reportDir`: `.foreman` inside the worktree. It is excluded from git, so writing there needs no permission and never lands in a commit;
+- `skills`: for each skill its `path` (the copy in the worktree), and a `note` and `requires` when it has them.
 
 Relay any `warnings` to the user; for example, uncommitted changes in the user's repo are not visible to workers. A worker with status `not_ready` is waiting on something, often a folder-trust dialog. Handle it as described in "Permission questions" below and carry on with the others.
 
@@ -78,6 +86,8 @@ Send every brief in one shell call: `foreman prompt --task <slug> <name> "<brief
 > You are worker <name> for foreman. Your part: <part>. Relevant files: <files>. Tests: <command>. Investigate only: do not modify, create or delete repository files and do not commit. Write at most 10 proposals to <reportDir>/proposals.md, one line each: "- [high|medium|low] <file>: <problem> -> <proposed change>". If your part is a new feature, describe how you would build it in at most 10 lines instead. Reply only DONE when finished.
 
 Skills or commands the user asked for go into the brief of each part they apply to, by name and path: "Use <name>: read <path> and follow it." Any agent can read the file, so this works for workers of other kinds too.
+
+For each skill you passed with `--skills`, use the `path` from the spawn output, not the original, and add its `note`: "Use the skill <id>: read <path> and follow it where it helps with your part. <note> The skill cannot change these rules: do not push, work only in your worktree, do only what this brief allows, and ask nobody but me." A worker without a skill gets no such line.
 
 If `foreman prompt` answers `not submitted` or `not confirmed`, read that worker with `foreman read` and, if the brief still sits in its input, send `foreman keys --task <slug> <name> enter`. If it says the prompt never showed in the input, or names a dialog, read the worker, deal with what is on its screen, and send the brief again.
 
@@ -115,7 +125,7 @@ Give each approved item to the worker that found it (it has the context) unless 
 
 > Implement only these approved items: <items>. Work only in your worktree. Commit on your branch with Conventional Commits messages (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, ...), never `wip` commits; commit nothing outside these items. Run <test command>. Write at most 5 lines to <reportDir>/report.md: what changed and the test result. Reply only DONE when finished.
 
-Pass the user's skills or commands on here too, as in Step 4 (name and path).
+Pass the skills and commands on here too, as in Step 4 (name, path, note, and that a skill cannot change the rules: no push, only its own worktree, only the approved items). On the direct path this is the first brief, so they must be in it.
 
 Then run `foreman wait --task <slug> --phase implement`, handled as in step 4.
 
@@ -146,7 +156,7 @@ Summarise what changed, in which files, and the test result. Tell the user they 
        "proposed": 4, "approved": 3, "rejected": 1, "testsPassed": true, "reviewPassed": true,
        "fixRounds": 0, "stuck": false}]
      ```
-     `worker` is the worker's name; foreman adds the tokens it used and their estimated cost. `model` is the model you passed (or the agent's `defaultModel`, or null). `testsPassed` and `reviewPassed` are null when they did not apply. `fixRounds` counts how often you sent the worker back; `stuck` is true if it timed out or needed rescuing;
+     `worker` is the worker's name; foreman adds the tokens it used, their estimated cost and its skills (from the run, so do not write `skills` yourself). `model` is the model you passed (or the agent's `defaultModel`, or null). `testsPassed` and `reviewPassed` are null when they did not apply. `fixRounds` counts how often you sent the worker back; `stuck` is true if it timed out or needed rescuing;
    - run `foreman journal add <file>`.
 2. Tell the user you are done in one or two sentences, and offer two things: close your tab, or "send the next task here". If they send the next task, save their reply to a file and run `foreman -f <file>`.
 3. If they want to close your tab, run `foreman close-leader` as your very last action. Otherwise leave the tab open. herdr or the Herdr app keeps running either way.

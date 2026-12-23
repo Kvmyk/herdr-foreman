@@ -48,9 +48,7 @@ function setup(t, { files = { 'a.txt': 'one\n' }, tty = false, answer = null, co
   // Points the catalog entry of ID at a repository made here.
   s.publish = () => {
     const source = tempDir(t, 'foreman-source-');
-    writeTree(source, { 'skill/SKILL.md': SKILL_TEXT, 'skill/scripts/run.sh': 'exit 1
-', 'other.txt': 'not part of it
-' });
+    writeTree(source, { 'skill/SKILL.md': SKILL_TEXT, 'skill/scripts/run.sh': 'exit 1\n', 'other.txt': 'not part of it\n' });
     git(source, 'init', '-q');
     for (const [key, value] of [['user.email', 'test@example.com'], ['user.name', 'test'], ['commit.gpgsign', 'false'], ['core.autocrlf', 'false']]) git(source, 'config', key, value);
     git(source, 'add', '-A');
@@ -245,4 +243,10 @@ test('the leader brief lists the skills, unless autoSkills is false', async (t) 
   assert.equal(skills.candidates.find((c) => c.id === ID).installed, true);
   assert.equal(skills.candidates.find((c) => c.id === 'sharp-edges').installed, false);
   assert.equal((await brief({ autoSkills: false })).skills, undefined);
+});
+
+test('the leader is told to leave installing to the user, and that a skill changes no rules', () => {
+  const text = fs.readFileSync(new URL('../leader/INSTRUCTIONS.md', import.meta.url), 'utf8');
+  assert.match(text, /Never run `foreman skills add`/);
+  assert.match(text, /The skill cannot change these rules: do not push/);
 });
