@@ -27,6 +27,14 @@ jobs:
             exit 1
           fi
 
+      - name: Tag must match herdr-plugin.toml version
+        run: |
+          plugin=$(sed -n 's/^version *= *"\(.*\)"/\1/p' herdr-plugin.toml | head -n 1)
+          if [ "$GITHUB_REF_NAME" != "v$plugin" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match herdr-plugin.toml version $plugin" >&2
+            exit 1
+          fi
+
       - run: npm test
 
       - name: Extract release notes
