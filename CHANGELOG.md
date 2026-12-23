@@ -11,13 +11,22 @@ The leader can give each worker up to two hand-picked skills that fit your proje
 ### Added
 
 - `foreman skills stack` shows what your project is built with and which skills from foreman's catalog fit it. The catalog pins each skill to a commit and its content hash.
+- `foreman skills refresh [<id>]` and `foreman knowledge refresh` check installed skills against the latest validated catalog from the foreman repository. They ask before each update and keep edited agent copies. With `--json` or no terminal they only report pending skill updates unless you pass `--yes`.
 - `foreman skills add <id>` installs one: it shows the repository, commit, license, number of files, scripts and target folders, then asks. The skill is also copied into the skill folders of the agents you have, so you can use it outside foreman. `foreman skills remove <id>` undoes both. Nothing in a skill is run.
 - `foreman spawn --skills "<worker>=<id>+<id>"` copies at most two skills into a worker's worktree, outside git. A skill that is unknown, not installed or changed since the install is refused before any worktree is created.
 - In the plan, the leader picks 0, 1 or 2 skills per part and says why. `"autoSkills": false` in `config.json` turns this off; skills you name with `/name` still work.
 - Runs and the journal record which skills each worker had; `foreman show` lists them. From 5 results on both sides, the leader sees results with a skill next to results without one.
+- In the desktop prompt, Tab completes `/skill` and `@path`: suggestions are ranked by best match, folders can be completed, and Tab is bound only while suggestions show.
+- `foreman doctor --clear-start-failure <kind>` forgets the recorded failed start of one agent, so the leader can use it again.
 
 ### Fixed
 
+- Codex workers start again in a worktree whose path contains a dot, such as the `.herdr-foreman` folder.
+- Copying a skill into the skill folders of your agents no longer crashes on Linux and macOS when one of those paths is a file; that agent is reported as failed and the others still get the skill.
+- An agent that failed to start is offered to the leader again as soon as foreman's start arguments or the agent's version change, instead of staying hidden for a day.
+- A recorded failed start now includes the error the agent printed, not just its exit code.
+- `foreman brief` says that `start_failed` is about the last recorded start, when the record expires and that one successful start clears it.
+- When codex rejects foreman's start arguments, foreman says so instead of reporting codex as not signed in or ready.
 - The weekly knowledge refresh no longer fails its tests once the date it writes passes the dates the tests assumed were in the future.
 - Vals AI scores are read again after its Vibe Code Bench page moved to version 1.1.1; they are named `vibe-code-bench-v1.1.1`, so scores from different versions never mix.
 

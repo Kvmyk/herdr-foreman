@@ -52,7 +52,7 @@ Answer `none` to stop there. A concrete task that fits one or two parts (for exa
 - **Desktop app:** press `Ctrl+Shift+Y`, type the task and press `Ctrl+Enter` (see [Herdr app](#herdr-app-desktop)).
 - **From your phone:** see [From your phone](#from-your-phone).
 - **Update:** `herdr plugin update` (or run the install script again).
-- **Something does not work:** type `foreman setup` (installed as a plugin only? see [Troubleshooting](docs/troubleshooting.md)). It checks everything, fixes what it can and says what is left.
+- **Something does not work:** type `foreman setup` (installed as a plugin only? see [Troubleshooting](docs/troubleshooting.md)). It checks everything, fixes what it can and says what is left. If the leader skips an agent whose failed start you have fixed, type `foreman doctor --clear-start-failure <kind>`.
 
 ## What is herdr?
 
@@ -119,8 +119,9 @@ A worktree keeps workers out of your working folder, but it is **not a sandbox**
 ## Describing the task
 
 - **Both prompts:** write it in your own words. Point at files with `@` and the file name (`@src/login.js`); links to issues or docs work too. foreman checks that the files exist and warns you when one has changes you have not committed.
-- **Skills and commands:** write `/name` to point at a skill or agent command, such as one from `.claude/skills` or `.codex/prompts`; the leader passes it on to the workers. `foreman skills` lists them, and both prompts suggest them as you type `/`.
+- **Skills and commands:** write `/name` to point at a skill or agent command, such as one from `.claude/skills` or `.codex/prompts`; the leader passes it on to the workers. `foreman skills` lists them, and both prompts suggest them as you type `/`, and Tab completes `/name` and `@path`.
 - **Skills for workers:** `foreman skills stack` shows hand-picked skills that fit your project, and `foreman skills add <id>` installs one after showing you what it is; the leader can then give it to a worker when it suits the part. See [Skills for workers](docs/reference.md#skills-for-workers).
+- Run `foreman skills refresh [<id>]` to review updates to skills foreman installed. `foreman knowledge refresh` checks them too. Both ask before each update and leave edited agent copies alone. With `--json` or no terminal they only list pending skill updates unless you give `--yes` to accept them all.
 - **Command line:** a longer task can be written in a file (`foreman -f task.md`) or piped in (`cat task.md | foreman`).
 - **herdr prompt (terminal):** you can paste several lines and finish with an empty line (or Ctrl+D), or type `e` to write the task in an editor (`$VISUAL` or `$EDITOR`; Notepad on Windows).
 - **Desktop prompt:** `Enter` is a new line and `Ctrl+Enter` starts, so a long task can be written in the box itself; `@` offers file names.

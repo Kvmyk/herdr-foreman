@@ -12,7 +12,8 @@ import { HERDR_KINDS, PROBES, EFFORT_LEVELS, autoArgsOf, trustArgsOf } from './i
 import { planPanes, chooseLayout, MAX_BESIDE_LEADER } from './layout.js';
 import { checkStartFlags, flagsOf } from './startflags.js';
 import { classifyScreen, describeBlocked } from './blocked.js';
-import { recordStartResults } from './startfail.js';
+import { recordStartResults, screenError } from './startfail.js';
+import { agentVersion } from './inventory/index.js';
 import { screenTail } from './wait.js';
 import { worktreeRoot, saveRun, loadRun } from './runs.js';
 import { readAuto } from './history.js';
@@ -474,9 +475,14 @@ export async function spawnWorkers({
 ${screen}`;
   }
   try {
+    const failed = await Promise.all(workers.filter((w) => w.exited).map(async (w) => ({
+      kind: w.kind,
+      message: [w.error.split(/\r?\n/)[0], screenError(w.screen)].filter(Boolean).join(': '),
+      version: run ? await agentVersion(run, w.kind, { timeoutMs: 4000 }) : null,
+    })));
     recordStartResults({
       paths, readFile, writeFile, mkdir, now,
-      failed: workers.filter((w) => w.exited).map((w) => ({ kind: w.kind, message: w.error.split(/\r?\n/)[0] })),
+      failed,
       worked: workers.filter((w) => w.status === 'ready').map((w) => w.kind),
     });
   } catch { /* the note about failures is optional */ }

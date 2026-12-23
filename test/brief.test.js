@@ -108,6 +108,8 @@ test('a kind whose program exited at its last start is listed as unavailable', (
   assert.equal(b.agents, undefined);
   assert.deepEqual(b.unavailable.map((u) => [u.kind, u.status]), [['codex', 'start_failed']]);
   assert.match(b.unavailable[0].reason, /codex exited \(code 2\)/);
+  assert.match(b.unavailable[0].reason, /last recorded start \(2026-11-09T10:00:00\.000Z\)/);
+  assert.match(b.unavailable[0].reason, /expires at 2026-11-10T10:00:00\.000Z, and one successful start clears it/);
 });
 
 test('brief names the knowledge source and warns when knowledge is old or stale', () => {

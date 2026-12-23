@@ -249,6 +249,9 @@ export function createSkillStore({ paths, run = realRun, repoUrl = githubUrl, al
       && manifest.files.every((f) => typeof f?.path === 'string' && !f.path.split('/').some(badSegment)
         && Number.isSafeInteger(f.size) && f.size >= 0 && SHA256.test(String(f.sha256)) && MODES.has(f.mode));
     if (!valid) return null;
+    const entry = manifest.catalogEntry;
+    if (entry && (entry.id !== id || entry.commit !== commit || entry.tree !== manifest.tree
+      || entry.repo !== manifest.repo || entry.path !== manifest.path || !Number.isSafeInteger(entry.revision))) return null;
     try {
       checkCollisions(manifest.files, id);
     } catch {
@@ -412,7 +415,7 @@ export function createSkillStore({ paths, run = realRun, repoUrl = githubUrl, al
   // given, is awaited with what would be installed: { files, count, bytes,
   // scripts }, files and scripts being lists of { path, size, mode }. Any answer
   // but a true one throws DECLINED. Not asked when this version is already there.
-  async function installSkill(entry, { confirm = null } = {}) {
+  async function installSkill(entry, { confirm = null, revision = null } = {}) {
     checkEntry(entry);
     const { id, commit, tree } = entry;
     const url = repoUrl(entry.repo);
@@ -467,6 +470,7 @@ export function createSkillStore({ paths, run = realRun, repoUrl = githubUrl, al
       const ready = path.join(tmp, 'ready');
       files.forEach((f, i) => writeNew(path.join(ready, 'files'), f.path, contents[i], f.mode === '100755'));
       const manifest = {
+        ...(revision ? { catalogEntry: { ...entry, revision } } : {}),
         id, repo: entry.repo, commit, path: entry.path, tree, license: entry.license ?? null, installedAt: new Date(now()).toISOString(),
         files: files.map((f, i) => ({ path: f.path, size: contents[i].length, mode: f.mode, sha256: sha256(contents[i]) })),
       };

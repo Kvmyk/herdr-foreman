@@ -3,7 +3,7 @@
 import { BACKENDS, checkBackend, detectBackend, callerPane, createBackend, findTool, installed } from './backend.js';
 import { createGit } from './git.js';
 import { loadConfig, setConfigKey } from './config.js';
-import { inventory, saveAgents } from './inventory/index.js';
+import { inventory, saveAgents, agentVersion } from './inventory/index.js';
 import { loadKnowledge, builtinKnowledge, describeKnowledge, validateKnowledge } from './knowledge.js';
 import { buildBrief, briefSkills } from './brief.js';
 import { waitForWorkers } from './wait.js';
@@ -13,7 +13,7 @@ import { loadRun, listRuns, needRun as findRun } from './runs.js';
 import { workerStatus, mergeWorkers, land, cleanup, findLeftovers } from './collect.js';
 import { startForeman } from './start.js';
 import { runSetup, formatSetup, shellHookState, setShellHook, formatShellHook } from './setup.js';
-import { recentStartFailures } from './startfail.js';
+import { recentStartFailures, clearStartFailure } from './startfail.js';
 import { fail } from './errors.js';
 import { createUi } from './ui.js';
 import * as fmt from './format.js';
@@ -32,7 +32,7 @@ import { ensureLauncher, runLauncher, stopLauncher, LAUNCHER_NAME } from './laun
 import { createInterface } from 'node:readline';
 import path from 'node:path';
 import { listSkills, formatSkills } from './skills.js';
-import { skillOps, skillsSyntax, runSkillsCommand } from './skill-commands.js';
+import { skillOps, skillsSyntax, runSkillsCommand, refreshConsent, formatRefresh, refreshFailed } from './skill-commands.js';
 
 // What a person reads first: how to start a task and look after runs.
 // The leader's subcommands are in `foreman help leader`.
@@ -59,7 +59,7 @@ Set up and check:
   config                               the settings in use, and where foreman keeps its files
   skills                               skills and agent commands you can point at in a task with /name
   skills stack                         what this project is built with, and hand-picked skills that fit it
-  skills add|remove <id>               install one of those for workers and your own agents, or undo that
+  skills add|remove <id>               install or remove one. Use skills refresh [<id>] for updates
 
 Follow and finish runs:
   runs                                 earlier and current runs: phase, branch, workers, cost
@@ -115,14 +115,15 @@ The leader's subcommands:
                                        restart a worker that stopped, in its own worktree
   journal add <file.json>              record how each worker did
   journal stats                        results per category and agent
-  knowledge show|refresh|stale         what foreman knows about agents: source, date, stale families;
-                                       refresh fetches it now instead of at most daily
+  knowledge show|stale                 what foreman knows about agents and stale model families
+  knowledge refresh [--yes]            fetch knowledge now and run skills refresh
   knowledge validate <file>            check a knowledge file (exits 1 when it is invalid)
 
 For you:
   agents                               agents installed here: signed in? which models?
   setup                                check herdr, git and your agents, add the herdr shortcut
   doctor                               the same checks as setup
+  doctor --clear-start-failure <kind>  forget that an agent failed to start, so the leader can use it again
   config                               the settings in use, with defaults, and where foreman keeps its files
   skills [--cwd <dir>]                 skills and agent commands of the project and your own; point at
                                        one in a task with /name
@@ -130,6 +131,8 @@ For you:
   skills add <id> [--yes]              install a catalog skill for workers and your own agents; shows
                                        where it comes from and asks first
   skills remove <id>                   undo that; copies you changed stay
+  skills refresh [<id>] [--yes]        review updates one by one. With --json or no terminal, both
+                                       refresh commands only list pending updates unless you give --yes
   new                                  ask for the task in this terminal
   launcher [--ensure]                  a terminal that stays open and takes one task after another,
                                        with numbered settings; made for the Herdr phone app.
@@ -171,12 +174,13 @@ const COMMANDS = {
   read: { flags: { '--task': true, '--backend': true, '--lines': true }, required: ['--task'], positionals: (p) => p.length === 1 },
   keys: { flags: { '--task': true, '--backend': true, '--json': false }, required: ['--task'], positionals: (p) => p.length >= 2 },
   journal: { flags: { '--json': false }, positionals: (p) => (p[0] === 'add' && p.length === 2) || (p[0] === 'stats' && p.length === 1) },
-  knowledge: { flags: { '--json': false }, positionals: (p) => (['show', 'refresh', 'stale'].includes(p[0]) && p.length === 1) || (p[0] === 'validate' && p.length === 2) },
+  knowledge: { flags: { '--json': false, '--yes': false }, positionals: (p, flags) => p[0] === 'refresh' ? p.length === 1
+    : !flags['--yes'] && ((['show', 'stale'].includes(p[0]) && p.length === 1) || (p[0] === 'validate' && p.length === 2)) },
   watch: { flags: { '--task': true, '--interval': true }, required: ['--task'], positionals: (p) => p.length === 0 },
   config: { flags: { '--json': false }, positionals: (p) => p.length === 0 },
   help: { flags: {}, positionals: (p) => p.length === 0 || (p.length === 1 && p[0] === 'leader') },
   setup: { flags: { '--json': false, '--quiet': false, '--postinstall': false }, positionals: (p) => p.length === 0 },
-  doctor: { flags: { '--json': false }, positionals: (p) => p.length === 0 },
+  doctor: { flags: { '--json': false, '--clear-start-failure': true }, positionals: (p) => p.length === 0 },
   // No words after them, so "new login page" and "launcher is slow" are still tasks.
   new: { flags: {}, positionals: (p) => p.length === 0 },
   launcher: { flags: { '--ensure': false, '--json': false }, positionals: (p) => p.length === 0 || (p.length === 1 && ['on', 'off'].includes(p[0])) },
@@ -326,6 +330,7 @@ function defaultOps(deps) {
       }
     },
     setup: (opts) => runSetup(setupDeps(), opts),
+    clearStartFailure: (kind) => clearStartFailure(kind, deps),
     // No answer: what the profiles hold now; true or false: add or remove the block.
     shellHook: (on) => (on === undefined ? shellHookState(setupDeps()) : setShellHook(setupDeps(), on)),
     autoSetupOff: () => Boolean(deps.env?.FOREMAN_NO_SETUP) || config().autoSetup === false,
@@ -386,15 +391,19 @@ function defaultOps(deps) {
         config: cfg,
         warnings,
         repoDirty,
-        startFailures: recentStartFailures({ paths: deps.paths, readFile: deps.readFile, now: deps.now }),
+        startFailures: await recentStartFailures({
+          paths: deps.paths, readFile: deps.readFile, now: deps.now, versionOf: (kind) => agentVersion(deps.run, kind, { timeoutMs: 4000 }),
+        }),
         now: deps.now(),
       });
     },
     // force: fetch the knowledge file and models.dev now instead of using the daily caches.
-    async knowledge({ force = false } = {}) {
+    async knowledge({ force = false, ask } = {}) {
       const cfg = config();
       const know = await loadKnowledge({ paths: deps.paths, fetchImpl: deps.fetchImpl, readFile: deps.readFile, writeFile: deps.writeFile, now: deps.now(), knowledgeUrl: cfg.knowledgeUrl, force });
-      return describeKnowledge(know, { knowledgeUrl: cfg.knowledgeUrl });
+      const info = describeKnowledge(know, { knowledgeUrl: cfg.knowledgeUrl });
+      if (force) info.skills = await skillOps(deps).refreshSkills({ ask, online: Boolean(cfg.knowledgeUrl) });
+      return info;
     },
     async wait({ task, phase, only, timeoutMs }) {
       const run = needRun(task);
@@ -505,6 +514,7 @@ function defaultOps(deps) {
       return skillOps(deps).skillStack({ repo: repo ?? deps.cwd, autoSkills: config().autoSkills !== false });
     },
     addSkill: (o) => skillOps(deps).addSkill(o),
+    refreshSkills: (o) => skillOps(deps).refreshSkills({ ...o, online: Boolean(config().knowledgeUrl) }),
     removeSkill: (o) => skillOps(deps).removeSkill(o),
     start: async ({ task, backend: flag, cwd = deps.cwd, slug = null, prompt = null, prefs }) => startForeman({
       task, cwd, slug, prompt, env: deps.env, herdr: backend(here(flag)), git: git(), which: deps.which, config: config(), paths: deps.paths,
@@ -584,6 +594,8 @@ export async function main(argv, deps) {
   }
 
   const ops = { ...defaultOps(deps), ...runOps(deps), ...deps.ops };
+  const stdin = deps.stdin ?? process.stdin;
+  const ask = stdout.isTTY && stdin.isTTY ? (question) => (deps.confirm ?? confirm)({ stdin, stdout, question }) : null;
   const ui = createUi({ env: deps.env, stream: stdout });
   // Plain text for a person at a terminal; scripts and the leader get JSON.
   const forPerson = (human) => (stdout.isTTY ? human : null);
@@ -669,6 +681,13 @@ export async function main(argv, deps) {
       }
       case 'setup':
       case 'doctor': {
+        const clearKind = r.flags['--clear-start-failure'];
+        if (clearKind !== undefined) {
+          print(await ops.clearStartFailure(clearKind), (v) => stdout.write(v.cleared
+            ? `The failed start of ${v.kind} is forgotten; the leader can use it again.\n`
+            : `No failed start of ${v.kind} is recorded.\n`));
+          return 0;
+        }
         const quiet = Boolean(r.flags['--quiet'] || r.flags['--postinstall']);
         let res;
         try {
@@ -701,8 +720,6 @@ export async function main(argv, deps) {
       }
       case 'skills': {
         if (r.positionals.length) {
-          const stdin = deps.stdin ?? process.stdin;
-          const ask = stdout.isTTY && stdin.isTTY ? (question) => (deps.confirm ?? confirm)({ stdin, stdout, question }) : null;
           return await runSkillsCommand(r, { ops, print, stdout, ui, ask });
         }
         const skills = await ops.skills({ cwd: r.flags['--cwd'] ?? deps.cwd });
@@ -843,14 +860,13 @@ export async function main(argv, deps) {
           print({ file, ok: !errors.length, errors }, (v) => stdout.write(v.ok ? `${v.file} is valid\n` : `${v.file} is invalid:\n${v.errors.map((e) => `  ${e}\n`).join('')}`));
           return errors.length ? 1 : 0;
         }
-        const info = await ops.knowledge({ force: action === 'refresh' });
+        const info = await ops.knowledge({ force: action === 'refresh', ask: refreshConsent(r, stdout, ask) });
         if (action === 'stale') {
           print(info.stale, (v) => stdout.write(v.length ? v.map((f) => `${f.id}  updated ${f.updated ?? 'never'}${f.auto ? '  (added automatically, no data yet)' : ''}\n`).join('') : 'no stale model families\n'));
           return 0;
         }
-        print(info, (v) => stdout.write(`${fmt.formatKnowledge(v, ui)}\n`));
-        // refresh fails when the knowledge file could not be fetched.
-        return action === 'refresh' && info.warnings.some((w) => /^knowledge (refresh failed|from)/.test(w)) ? 1 : 0;
+        print(info, (v) => stdout.write(`${fmt.formatKnowledge(v, ui)}\n${v.skills ? formatRefresh(v.skills) + '\n' : ''}`));
+        return action === 'refresh' && (refreshFailed(info.skills) || info.warnings.some((w) => /^knowledge (refresh failed|from)/.test(w))) ? 1 : 0;
       }
       default:
         if (r.name in RUN_COMMANDS) return await runCommand(r, { ops, print, stdout, ui });

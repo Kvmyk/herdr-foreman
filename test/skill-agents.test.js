@@ -75,6 +75,21 @@ test('a copy the user changed is kept, by a second add and by remove', (t) => {
   }
 });
 
+test('a late edit while staging a replacement survives the directory swap', (t) => {
+  const s = setup(t);
+  s.add();
+  const agents = createSkillAgents({ paths: { home: s.home }, home: s.user, fsx: {
+    ...fs,
+    renameSync(from, to) {
+      if (from === s.claude) fs.writeFileSync(path.join(from, 'SKILL.md'), 'late edit');
+      fs.renameSync(from, to);
+    },
+  } });
+  const [result] = agents.copy(ID, s.installed(), agents.plan(ID));
+  assert.equal(fs.readFileSync(path.join(s.claude, 'SKILL.md'), 'utf8'), 'late edit');
+  assert.equal(result.status, 'taken');
+});
+
 test('a skills folder linked into two agents gets one copy', (t) => {
   const s = setup(t);
   const shared = path.join(s.user, 'shared');
@@ -101,6 +116,28 @@ test('a folder that cannot be written is reported and the others still get the s
   const s = setup(t);
   fs.writeFileSync(path.join(s.user, '.claude', 'skills'), 'a file, not a folder');
   const [claude, codex] = s.add();
+  assert.equal(claude.status, 'failed');
+  assert.ok(claude.reason);
+  assert.equal(codex.status, 'copied');
+});
+
+test('POSIX ENOTDIR on lstat under a file skills path fails only that target', (t) => {
+  const s = setup(t);
+  const claudeSkills = path.join(s.user, '.claude', 'skills');
+  fs.writeFileSync(claudeSkills, 'a file, not a folder');
+  const fsx = {
+    ...fs,
+    lstatSync(p, opts) {
+      if (path.dirname(p) === claudeSkills) {
+        const err = new Error(`ENOTDIR: not a directory, lstat '${p}'`);
+        err.code = 'ENOTDIR';
+        throw err;
+      }
+      return fs.lstatSync(p, opts);
+    },
+  };
+  const agents = createSkillAgents({ paths: { home: s.home }, home: s.user, fsx });
+  const [claude, codex] = agents.copy(ID, s.installed(), agents.plan(ID));
   assert.equal(claude.status, 'failed');
   assert.ok(claude.reason);
   assert.equal(codex.status, 'copied');

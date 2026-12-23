@@ -125,8 +125,29 @@ function codexConfiguredModel(home) {
   return null;
 }
 
+// "codex login status" with the trust arguments a worker gets ("--version" does not check
+// them). The path has a dot, like foreman's own folder: codex once stopped at that.
+const CODEX_SAMPLE = '/home/me/.herdr-foreman/worktrees/a1';
+
+async function codexLoginStatus(run, options) {
+  const trust = trustArgsOf(PROBES.codex, { worktree: CODEX_SAMPLE });
+  try {
+    return await run('codex', [...trust, 'login', 'status'], options);
+  } catch (err) {
+    // run() passes no double quotes to a Windows .cmd shim; single ones mean the same in TOML here.
+    if (err.code !== 'UNSAFE_ARG') throw err;
+    return run('codex', [...trust.map((a) => a.replaceAll('"', "'")), 'login', 'status'], options);
+  }
+}
+
 async function probeCodex({ run, readJson, home, timeoutMs, signal, now = Date.now }) {
-  const res = await run('codex', ['login', 'status'], { timeoutMs, signal });
+  let res = await codexLoginStatus(run, { timeoutMs, signal });
+  if (res.code !== 0) {
+    // Fine without the arguments: they are the problem, not the sign-in.
+    const withArgs = res;
+    res = await run('codex', ['login', 'status'], { timeoutMs, signal });
+    if (res.code === 0) return unavailable(`codex rejects foreman's start arguments: ${firstLine(withArgs)}`);
+  }
   if (res.code !== 0) return unavailable(`not signed in; run "codex login" (${firstLine(res)})`);
   if (readJson && codexLoginExpired({ readJson, home, now })) return unavailable('sign-in expired; run "codex login"');
   const auth = readJson?.(path.join(home, '.codex', 'auth.json'));

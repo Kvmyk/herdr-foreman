@@ -1,7 +1,34 @@
 // The last time an agent kind failed to start (its program exited), kept under
 // FOREMAN_HOME so the next brief can tell the leader not to plan with it.
 
+import { PROBES, HERDR_KINDS, autoArgsOf, trustArgsOf } from './inventory/kinds.js';
+import { fail } from './errors.js';
+
 const MAX_AGE_MS = 24 * 3600 * 1000;
+const MAX_LINE = 300;
+
+// Every argument foreman can start the kind with, placeholders for what differs
+// per worker: when foreman starts it differently now, an old failure says nothing.
+export function startArgsOf(kind) {
+  const probe = PROBES[kind];
+  if (!probe) return [];
+  return [
+    ...(probe.modelArgs?.('<model>') ?? []), ...(probe.effortArgs?.('<effort>') ?? []),
+    ...(autoArgsOf(probe, { dirs: ['<dir>'] }) ?? []), ...trustArgsOf(probe, { worktree: '<worktree>' }),
+    ...(probe.leanArgs?.worker ?? []),
+  ];
+}
+
+// The line of an agent's screen that says why it stopped, or null.
+export function screenError(screen) {
+  const lines = String(screen ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const line = lines.find((l) => /^(?:\w*error|fatal|panic)\b/i.test(l))
+    ?? lines.find((l) => /\b(?:error|fatal|failed|invalid|unknown|unexpected|cannot|could not|denied|not found|log out and sign in)\b/i.test(l));
+  if (!line) return null;
+  return line.length > MAX_LINE ? `${line.slice(0, MAX_LINE - 3)}...` : line;
+}
+
+export const startFailureExpiry = (at) => new Date(Date.parse(at) + MAX_AGE_MS).toISOString();
 
 function read({ paths, readFile }) {
   if (!paths.startFailures) return {};
@@ -33,8 +60,8 @@ export function startFailureHint(kind, message) {
 export function recordStartResults({ paths, readFile, writeFile, mkdir, now = Date.now, failed = [], worked = [] }) {
   const data = read({ paths, readFile });
   let changed = false;
-  for (const { kind, message } of failed) {
-    data[kind] = { at: new Date(now()).toISOString(), message: startFailureHint(kind, message) };
+  for (const { kind, message, version = null } of failed) {
+    data[kind] = { at: new Date(now()).toISOString(), message: startFailureHint(kind, message), args: startArgsOf(kind), version };
     changed = true;
   }
   for (const kind of worked) {
@@ -46,8 +73,29 @@ export function recordStartResults({ paths, readFile, writeFile, mkdir, now = Da
   if (changed) write(data, { paths, writeFile, mkdir });
 }
 
-// Failures still fresh enough to matter: { kind: { at, message } }.
-export function recentStartFailures({ paths, readFile, now = Date.now }) {
+// Failures that still matter: { kind: { at, message, args, version } }. Left out are old
+// ones and those of a start that would go differently now: other arguments, or another
+// version of the agent (versionOf(kind); null when unknown, which decides nothing).
+// Records from before args were kept count as outdated.
+export async function recentStartFailures({ paths, readFile, now = Date.now, versionOf = async () => null }) {
+  const fresh = Object.entries(read({ paths, readFile })).filter(([kind, v]) =>
+    now() - Date.parse(v?.at) < MAX_AGE_MS && JSON.stringify(v.args) === JSON.stringify(startArgsOf(kind)));
+  const kept = await Promise.all(fresh.map(async ([kind, v]) => {
+    const version = v.version ? await versionOf(kind) : null;
+    return !version || version === v.version;
+  }));
+  return Object.fromEntries(fresh.filter((_, i) => kept[i]));
+}
+
+// Forget the failure of one kind. A file that cannot be written is an error here:
+// the person asked for it.
+export function clearStartFailure(kind, { paths, readFile, writeFile }) {
+  if (!HERDR_KINDS.includes(kind)) throw fail('UNKNOWN_KIND', `unknown agent kind "${kind}"; known: ${HERDR_KINDS.join(', ')}`);
   const data = read({ paths, readFile });
-  return Object.fromEntries(Object.entries(data).filter(([, v]) => now() - Date.parse(v.at) < MAX_AGE_MS));
+  const cleared = Object.hasOwn(data, kind);
+  if (cleared) {
+    delete data[kind];
+    writeFile(paths.startFailures, JSON.stringify(data, null, 2));
+  }
+  return { kind, cleared };
 }

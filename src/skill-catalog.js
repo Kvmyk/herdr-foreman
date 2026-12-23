@@ -21,7 +21,7 @@ export const SKILL_CATEGORIES = Object.freeze([
 const MAX_DESCRIPTION = 120;
 const SHA1_HEX = /^[0-9a-f]{40}$/;
 const SKILL_ID = /^[a-z0-9][a-z0-9-]*$/;
-const REPO_SLUG = /^[^/\s]+\/[^/\s]+$/;
+const REPO_SLUG = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.{1,2}$)[A-Za-z0-9_.-]+$/;
 const SKIP_DIRS = new Set([
   '.git',
   'node_modules',
@@ -60,6 +60,7 @@ function parentList(extendsVal) {
 export function validateCatalog(catalog) {
   if (!isObject(catalog)) return ['skill catalog is not a JSON object'];
   const errors = [];
+  if (catalog.version !== 1 || !Number.isSafeInteger(catalog.revision) || catalog.revision < 1) errors.push('invalid catalog version or revision');
   const validCategories = isStringList(catalog.categories) && catalog.categories.length
     ? catalog.categories
     : SKILL_CATEGORIES;
@@ -103,6 +104,8 @@ export function validateCatalog(catalog) {
     if (!Array.isArray(s.requires) || s.requires.some((r) => typeof r !== 'string' || !r.trim())) {
       errors.push(`${where}: requires must be a list of strings`);
     }
+    const fields = [s.path, s.description, s.license, s.note, ...(Array.isArray(s.requires) ? s.requires : [])];
+    if (fields.some((v) => typeof v === 'string' && /[\p{Cc}\p{Cf}]/u.test(v))) errors.push('control character in skill metadata');
     if (typeof s.note !== 'string') {
       errors.push(`${where}: note must be a string`);
     }
@@ -232,6 +235,51 @@ export function loadCatalog({ file = null, readFile = null } = {}) {
 
   if (!file && !readFile) cachedBuiltin = data;
   return data;
+}
+
+const CATALOG_URL = 'https://raw.githubusercontent.com/Kvmyk/herdr-foreman/main/knowledge/skill-stacks.json';
+
+// Bump revision when changing pins in knowledge/skill-stacks.json.
+// Only explicit refresh commands consult this cache. A catalog describes
+// proposed updates, never which versions a worker is allowed to use.
+export async function refreshCatalog(deps, builtin, online) {
+  const file = deps.paths.skillCatalogCache;
+  const warnings = [];
+  let catalog = builtin;
+  let source = 'builtin';
+  try {
+    const cache = loadCatalog({ file, readFile: deps.readFile });
+    if (cache.revision > catalog.revision) {
+      catalog = cache;
+      source = 'cache';
+    }
+  } catch (err) {
+    if (err.code !== 'ENOENT') warnings.push('Ignoring unreadable or invalid skill catalog cache.');
+  }
+  if (online) {
+    try {
+      const res = await deps.fetchImpl(CATALOG_URL, { signal: AbortSignal.timeout(8000), redirect: 'error' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const chunks = [];
+      let bytes = 0;
+      for await (const chunk of res.body) {
+        bytes += chunk.length;
+        if (bytes > 1024 * 1024) throw new Error('catalog exceeds 1 MiB');
+        chunks.push(chunk);
+      }
+      const text = Buffer.concat(chunks).toString('utf8');
+      const remote = loadCatalog({ file: CATALOG_URL, readFile: () => text });
+      if (remote.revision > catalog.revision) {
+        deps.mkdir(path.dirname(file), { recursive: true });
+        (deps.writeRunFile ?? deps.writeFile)(file, text);
+        catalog = remote;
+        source = 'remote';
+      }
+    } catch (err) {
+      warnings.push('Skill catalog refresh failed, using ' + source + ': ' + (err.code === 'INVALID_CATALOG' ? 'invalid catalog' : err.message));
+    }
+  }
+  return { catalog, source, warnings };
 }
 
 // Look up a single skill entry by id from the catalog (or null if unknown).

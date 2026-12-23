@@ -14,7 +14,16 @@ const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 // home: the user's home folder; paths.home is foreman's.
 export function createSkillAgents({ paths, home, env = {}, fsx = nodeFs }) {
   const file = path.join(paths.home, 'skill-copies.json');
-  const lstat = (p) => fsx.lstatSync(p, { throwIfNoEntry: false });
+  // POSIX throws ENOTDIR (not ENOENT) when a parent segment is a file, so
+  // throwIfNoEntry alone does not suppress it like Windows does.
+  const lstat = (p) => {
+    try {
+      return fsx.lstatSync(p, { throwIfNoEntry: false });
+    } catch (err) {
+      if (err?.code === 'ENOTDIR') return undefined;
+      throw err;
+    }
+  };
   const removeDir = (dir) => fsx.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 
   // On Windows a virus scanner can hold files that were just written.
@@ -118,26 +127,38 @@ export function createSkillAgents({ paths, home, env = {}, fsx = nodeFs }) {
     });
   }
 
-  function write(files, dir) {
+  function write(files, dir, previous) {
     const tmp = path.join(path.dirname(dir), `.foreman-${randomUUID()}`);
     const ready = path.join(tmp, 'new');
     const old = path.join(tmp, 'old');
+    let keepBackup = false;
     try {
       for (const f of files) {
         const to = path.join(ready, ...f.path.split('/'));
         fsx.mkdirSync(path.dirname(to), { recursive: true });
         fsx.writeFileSync(to, f.data, { flag: 'wx', mode: f.executable ? 0o755 : 0o644 });
       }
-      const had = Boolean(lstat(dir));
-      if (had) rename(dir, old);
+      if (previous) {
+        rename(dir, old);
+        // Check the directory actually moved, including edits made while staging.
+        keepBackup = true;
+        if (!unchanged({ ...previous, dir: old })) {
+          rename(old, dir);
+          keepBackup = false;
+          return false;
+        }
+      } else if (lstat(dir)) return false;
       try {
         rename(ready, dir);
       } catch (err) {
-        if (had) rename(old, dir);
+        if (previous) rename(old, dir);
+        keepBackup = false;
         throw err;
       }
+      keepBackup = false;
+      return true;
     } finally {
-      try { removeDir(tmp); } catch { /* only untidy */ }
+      if (!keepBackup) try { removeDir(tmp); } catch { /* only untidy */ }
     }
   }
 
@@ -146,11 +167,11 @@ export function createSkillAgents({ paths, home, env = {}, fsx = nodeFs }) {
   function copy(id, installed, targets) {
     const files = read(id, installed);
     const hashes = Object.fromEntries(files.map((f) => [f.path, f.sha256]));
-    return targets.map(({ agents, dir }) => {
+    return targets.map(({ agents, dir, status }) => {
       try {
         // Looked at again: something may have appeared since the plan.
-        if (statusOf(id, dir) === 'taken') return { agents, dir, status: 'taken' };
-        write(files, dir);
+        const previous = status === 'update' && recorded(id).find((c) => c.dir === dir);
+        if (status === 'taken' || statusOf(id, dir) !== status || !write(files, dir, previous)) return { agents, dir, status: 'taken' };
         writeCopies(id, [...recorded(id).filter((c) => c.dir !== dir), { agents, dir, files: hashes }]);
         return { agents, dir, status: 'copied' };
       } catch (err) {
@@ -184,5 +205,16 @@ export function createSkillAgents({ paths, home, env = {}, fsx = nodeFs }) {
     return out;
   }
 
-  return { plan, copy, remove };
+  // Retry a partial refresh even when the store is already up to date.
+  function updates(id, manifest) {
+    const copies = recorded(id);
+    return plan(id).filter((t) => {
+      if (t.status !== 'update') return false;
+      if (!manifest) return true;
+      const { files } = copies.find((c) => c.dir === t.dir);
+      return Object.keys(files).length !== manifest.files.length || manifest.files.some((f) => files[f.path] !== f.sha256);
+    });
+  }
+
+  return { plan, updates, copy, remove };
 }
