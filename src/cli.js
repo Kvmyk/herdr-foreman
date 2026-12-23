@@ -5,9 +5,9 @@ import { createGit } from './git.js';
 import { loadConfig, setConfigKey } from './config.js';
 import { inventory, saveAgents } from './inventory/index.js';
 import { loadKnowledge, builtinKnowledge, describeKnowledge, validateKnowledge } from './knowledge.js';
-import { buildBrief } from './brief.js';
+import { buildBrief, briefSkills } from './brief.js';
 import { waitForWorkers } from './wait.js';
-import { appendEntries, readEntries, computeStats } from './journal.js';
+import { appendEntries, readEntries, computeStats, computeSkillStats } from './journal.js';
 import { spawnWorkers, SPEC_PATTERN } from './spawn.js';
 import { loadRun, listRuns, needRun as findRun } from './runs.js';
 import { workerStatus, mergeWorkers, land, cleanup, findLeftovers } from './collect.js';
@@ -32,6 +32,7 @@ import { ensureLauncher, runLauncher, stopLauncher, LAUNCHER_NAME } from './laun
 import { createInterface } from 'node:readline';
 import path from 'node:path';
 import { listSkills, formatSkills } from './skills.js';
+import { skillOps, skillsSyntax, runSkillsCommand } from './skill-commands.js';
 
 // What a person reads first: how to start a task and look after runs.
 // The leader's subcommands are in `foreman help leader`.
@@ -57,6 +58,8 @@ Set up and check:
   agents                               agents installed here: signed in? which models?
   config                               the settings in use, and where foreman keeps its files
   skills                               skills and agent commands you can point at in a task with /name
+  skills stack                         what this project is built with, and hand-picked skills that fit it
+  skills add|remove <id>               install one of those for workers and your own agents, or undo that
 
 Follow and finish runs:
   runs                                 earlier and current runs: phase, branch, workers, cost
@@ -84,7 +87,7 @@ const LEADER_HELP = `foreman: every subcommand (add --json for machine-readable 
 
 The leader's subcommands:
   brief                                everything the leader needs to plan, as JSON
-  spawn --task <slug> [--new-tab] [--effort low|medium|high|xhigh|max] [--full] [--auto] [--branch <type>/<name>] [--base <branch>] [--include-uncommitted] <name>=<kind>[:<model>]...
+  spawn --task <slug> [--new-tab] [--effort low|medium|high|xhigh|max] [--full] [--auto] [--branch <type>/<name>] [--base <branch>] [--include-uncommitted] [--skills "<name>=<id>+<id>,..."] <name>=<kind>[:<model>]...
                                        open workers in their own worktrees and panes
                                        (claude workers start lean unless --full;
                                        --auto starts workers in their auto-approve mode
@@ -92,7 +95,8 @@ The leader's subcommands:
                                        opencode and gemini rely on the push guard of the worktree);
                                        --include-uncommitted starts workers from a copy
                                        that also holds the changes not committed yet;
-                                       --base starts the run from that branch and land merges into it)
+                                       --base starts the run from that branch and land merges into it;
+                                       --skills copies at most 2 skills per worker into its worktree)
   wait --task <slug> [--phase investigate|implement] [--only a,b] [--timeout ms]
                                        block until workers finish or one needs attention
   status --task <slug>                 what each worker changed and reported
@@ -122,6 +126,10 @@ For you:
   config                               the settings in use, with defaults, and where foreman keeps its files
   skills [--cwd <dir>]                 skills and agent commands of the project and your own; point at
                                        one in a task with /name
+  skills stack                         the stacks found in this project and the catalog skills for them
+  skills add <id> [--yes]              install a catalog skill for workers and your own agents; shows
+                                       where it comes from and asks first
+  skills remove <id>                   undo that; copies you changed stay
   new                                  ask for the task in this terminal
   launcher [--ensure]                  a terminal that stays open and takes one task after another,
                                        with numbered settings; made for the Herdr phone app.
@@ -147,11 +155,11 @@ Starting a task: foreman --help.
 `;
 
 // Each subcommand: flags it accepts (true = takes a value), required flags,
-// and which positional arguments are valid.
+// and which positional arguments are valid (given the flags).
 const COMMANDS = {
   agents: { flags: { '--json': false, '--quick': false }, positionals: (p) => p.length === 0 },
   brief: { flags: { '--json': false, '--refresh': false }, positionals: (p) => p.length === 0 },
-  spawn: { flags: { '--task': true, '--new-tab': false, '--effort': true, '--full': false, '--auto': false, '--include-uncommitted': false, '--branch': true, '--base': true, '--json': false }, required: ['--task'], positionals: (p) => p.length > 0 && p.every((s) => SPEC_PATTERN.test(s)) },
+  spawn: { flags: { '--task': true, '--new-tab': false, '--effort': true, '--full': false, '--auto': false, '--include-uncommitted': false, '--branch': true, '--base': true, '--skills': true, '--json': false }, required: ['--task'], positionals: (p) => p.length > 0 && p.every((s) => SPEC_PATTERN.test(s)) },
   wait: { flags: { '--task': true, '--phase': true, '--only': true, '--timeout': true, '--json': false }, required: ['--task'], positionals: (p) => p.length === 0 },
   status: { flags: { '--task': true, '--json': false }, required: ['--task'], positionals: (p) => p.length === 0 },
   merge: { flags: { '--task': true, '--only': true, '--json': false }, required: ['--task'], positionals: (p) => p.length === 0 },
@@ -173,7 +181,7 @@ const COMMANDS = {
   new: { flags: {}, positionals: (p) => p.length === 0 },
   launcher: { flags: { '--ensure': false, '--json': false }, positionals: (p) => p.length === 0 || (p.length === 1 && ['on', 'off'].includes(p[0])) },
   'shell-hook': { flags: { '--json': false }, positionals: (p) => p.length === 0 || (p.length === 1 && ['on', 'off'].includes(p[0])) },
-  skills: { flags: { '--cwd': true, '--json': false }, positionals: (p) => p.length === 0 },
+  skills: { flags: { '--cwd': true, '--yes': false, '--json': false }, positionals: skillsSyntax },
   ...RUN_COMMANDS,
 };
 
@@ -198,7 +206,7 @@ function parseFlags(args, spec) {
   }
   const missing = (spec.required ?? []).find((f) => !(f in flags));
   if (missing) return { error: `missing ${missing}` };
-  if (!spec.positionals(positionals)) return { error: 'unexpected arguments' };
+  if (!spec.positionals(positionals, flags)) return { error: 'unexpected arguments' };
   return { flags, positionals };
 }
 
@@ -339,6 +347,7 @@ function defaultOps(deps) {
       const entries = Array.isArray(saved) ? saved.filter((entry) =>
         Number.isFinite(entry?.at) && now >= entry.at && now - entry.at < 60000
         && entry.agent?.status === 'ready' && Array.isArray(entry.agent.models)) : [];
+      const repo = await g.toplevel(deps.cwd);
       const [agents, know, repoDirty] = await Promise.all([
         inventory({
           run: deps.run, which: deps.which, env: deps.env, readJson: deps.readJson, exists: deps.exists,
@@ -346,7 +355,7 @@ function defaultOps(deps) {
           cached: entries.map(({ agent }) => agent),
         }),
         loadKnowledge({ paths: deps.paths, fetchImpl: deps.fetchImpl, readFile: deps.readFile, writeFile: deps.writeFile, now: deps.now(), knowledgeUrl: cfg.knowledgeUrl }),
-        g.toplevel(deps.cwd).then((repo) => repo ? g.isDirty(repo) : null),
+        repo ? g.isDirty(repo) : null,
       ]);
       if (file) {
         saveAgents({ writeFile: deps.writeFile, file: deps.paths.agentsCache }, agents);
@@ -356,14 +365,26 @@ function defaultOps(deps) {
           deps.writeFile(file, JSON.stringify(ready));
         } catch { /* brief can still use the live results */ }
       }
+      const journal = readEntries({ path: deps.paths.journal, readFile: deps.readFile });
+      const warnings = [...know.warnings];
+      let skills = null;
+      if (cfg.autoSkills !== false) {
+        try {
+          const fit = skillOps(deps).fittingSkills(repo ?? deps.cwd);
+          skills = briefSkills({ stacks: fit.stacks, candidates: fit.skills, stats: computeSkillStats(journal) });
+        } catch (err) {
+          warnings.push(`no skills to pick from: ${err.message}`);
+        }
+      }
       return buildBrief({
         agents,
         knowledge: know.knowledge,
         knowledgeSource: know.source,
         modelsDev: know.modelsDev,
-        stats: computeStats(readEntries({ path: deps.paths.journal, readFile: deps.readFile })),
+        stats: computeStats(journal),
+        skills,
         config: cfg,
-        warnings: know.warnings,
+        warnings,
         repoDirty,
         startFailures: recentStartFailures({ paths: deps.paths, readFile: deps.readFile, now: deps.now }),
         now: deps.now(),
@@ -385,7 +406,7 @@ function defaultOps(deps) {
       note(task, (r) => afterWait(r, { phase, result, now: deps.now }));
       return result;
     },
-    async spawn({ task, specs, newTab, effort, full, auto, includeUncommitted, branch, baseBranch = null }) {
+    async spawn({ task, specs, newTab, effort, full, auto, includeUncommitted, branch, baseBranch = null, skills = null }) {
       const g = git();
       const repo = await g.toplevel(deps.cwd);
       if (!repo) throw fail('USAGE', 'run foreman spawn inside the git repository');
@@ -393,7 +414,7 @@ function defaultOps(deps) {
       const cfg = config();
       const prepare = (workers) => prepareWorktrees({ repo, workers, settings: setupSettings({ config: cfg, repo, readFile: deps.readFile }) });
       const result = await spawnWorkers({
-        herdr: backend(name), git: g, paths: deps.paths, config: cfg, prepare, repo, task, specs, newTab, effort, full, auto, includeUncommitted, branch, baseBranch, run: deps.run, sleep: deps.sleep, now: deps.now, foremanCmd: deps.foremanCmd,
+        herdr: backend(name), git: g, paths: deps.paths, config: cfg, prepare, repo, task, specs, newTab, effort, full, auto, includeUncommitted, branch, baseBranch, skills, skillSource: skillOps(deps).skillSource({ task, repo }), run: deps.run, sleep: deps.sleep, now: deps.now, foremanCmd: deps.foremanCmd,
         pane: callerPane(name, deps.env), writeFile: deps.writeFile, readFile: deps.readFile, appendFile: deps.appendFile, mkdir: deps.mkdir,
       });
       await runOps(deps).noteSpawn({ task, workers: result.workers, effort, config: cfg });
@@ -479,6 +500,12 @@ function defaultOps(deps) {
       const repo = await git().toplevel(dir).catch(() => null);
       return listSkills({ cwd: dir, repo, home: deps.homedir, env: deps.env, readdir: deps.readdir, readFile: deps.readFile, exists: deps.exists });
     },
+    async skillStack() {
+      const repo = await git().toplevel(deps.cwd).catch(() => null);
+      return skillOps(deps).skillStack({ repo: repo ?? deps.cwd, autoSkills: config().autoSkills !== false });
+    },
+    addSkill: (o) => skillOps(deps).addSkill(o),
+    removeSkill: (o) => skillOps(deps).removeSkill(o),
     start: async ({ task, backend: flag, cwd = deps.cwd, slug = null, prompt = null, prefs }) => startForeman({
       task, cwd, slug, prompt, env: deps.env, herdr: backend(here(flag)), git: git(), which: deps.which, config: config(), paths: deps.paths,
       homedir: deps.homedir, exists: deps.exists, spawnDetached: deps.spawnDetached, attach: deps.attach, sleep: deps.sleep,
@@ -673,6 +700,11 @@ export async function main(argv, deps) {
         return res.ok || quiet ? 0 : 1;
       }
       case 'skills': {
+        if (r.positionals.length) {
+          const stdin = deps.stdin ?? process.stdin;
+          const ask = stdout.isTTY && stdin.isTTY ? (question) => (deps.confirm ?? confirm)({ stdin, stdout, question }) : null;
+          return await runSkillsCommand(r, { ops, print, stdout, ui, ask });
+        }
         const skills = await ops.skills({ cwd: r.flags['--cwd'] ?? deps.cwd });
         print({ skills }, (v) => stdout.write(`${formatSkills(v.skills, ui)}
 `));
@@ -686,10 +718,11 @@ export async function main(argv, deps) {
         return 0;
       case 'spawn': {
         const res = await ops.spawn({
-          task, specs: r.positionals, newTab: Boolean(r.flags['--new-tab']), effort: r.flags['--effort'] ?? null, full: Boolean(r.flags['--full']), auto: Boolean(r.flags['--auto']), includeUncommitted: Boolean(r.flags['--include-uncommitted']), branch: r.flags['--branch'] ?? null, baseBranch: r.flags['--base'] ?? null,
+          task, specs: r.positionals, newTab: Boolean(r.flags['--new-tab']), effort: r.flags['--effort'] ?? null, full: Boolean(r.flags['--full']), auto: Boolean(r.flags['--auto']), includeUncommitted: Boolean(r.flags['--include-uncommitted']), branch: r.flags['--branch'] ?? null, baseBranch: r.flags['--base'] ?? null, skills: r.flags['--skills'] ?? null,
         });
         print(res, (v) => {
           stdout.write(`${fmt.formatSpawn(v, ui)}\n`);
+          for (const w of v.workers) if (w.skills?.length) stdout.write(`skills ${w.name}: ${w.skills.map((s) => s.id).join(', ')}\n`);
           for (const s of v.setup ?? []) stdout.write(`${formatWorktreeSetup(s)}\n`);
         });
         // An agent that exited at start is a failure; one waiting for an answer is not.

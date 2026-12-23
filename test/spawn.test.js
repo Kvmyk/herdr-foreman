@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { parseSpec, spawnWorkers, agentArgs } from '../src/spawn.js';
+import { parseSpec, parseSkills, spawnWorkers, agentArgs } from '../src/spawn.js';
 import { DEFAULT_CONFIG } from '../src/config.js';
 
 import { autoFile } from '../src/history.js';
@@ -794,4 +794,21 @@ test('in auto mode the agy trust dialog that hc reports as a permission block is
   const { workers } = await call(f, { specs: ['v3=agy'], auto: true, sleep: async () => {} });
   assert.deepEqual(keys, [['enter']]);
   assert.equal(workers[0].status, 'ready');
+});
+
+test('--skills is read per worker, with at most two each', () => {
+  const names = ['w1', 'w2'];
+  assert.deepEqual([...parseSkills('w1=a+b, w2=git:review', names)], [['w1', ['a', 'b']], ['w2', ['git:review']]]);
+  assert.equal(parseSkills(null, names).size, 0);
+  const wrong = [
+    ['w1=a+b+c', /at most 2/], ['w9=a', /not a worker/], ['w1=a,w1=b', /listed twice/], ['w1=a+a', /same skill twice/], ['w1=x:y+x-y', /same skill twice/],
+    ['w1=', /not a skill name/], ['w1=../x', /not a skill name/], ['a', /cannot read/], ['', /cannot read/],
+  ];
+  for (const [text, why] of wrong) assert.throws(() => parseSkills(text, names), (e) => e.code === 'USAGE' && why.test(e.message), text);
+});
+
+test('a bad --skills creates nothing', async () => {
+  const f = fakes({ dirty: true });
+  await assert.rejects(call(f, { specs: ['w1=claude'], includeUncommitted: true, skills: 'w2=a' }), /not a worker/);
+  assert.equal(f.log.length, 0);
 });

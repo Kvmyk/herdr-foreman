@@ -60,6 +60,25 @@ async function workerProfiles(workers, effort, deps, config) {
   }));
 }
 
+// The skills of a journal entry come from the run record, never from what the
+// leader wrote. Without a matching worker, or in a run recorded before skills
+// were, the field is left out: not known.
+export function skillsForEntries(entries, loadRunOf) {
+  return (Array.isArray(entries) ? entries : [entries]).map((e) => {
+    if (!e || typeof e !== 'object' || Array.isArray(e)) return e;
+    const { skills: _written, ...entry } = e;
+    let run = null;
+    try {
+      run = typeof e.task === 'string' ? loadRunOf(e.task) : null;
+    } catch {
+      // An unreadable record says nothing about skills.
+    }
+    const matches = (run?.workers ?? []).filter((w) => (e.worker ? w.name === e.worker : w.kind === e.kind && (e.model == null || w.model === e.model)));
+    const skills = matches.length === 1 ? matches[0].skills : null;
+    return Array.isArray(skills) ? { ...entry, skills } : entry;
+  });
+}
+
 export function runOps(deps) {
   const io = { paths: deps.paths, readFile: deps.readFile };
   const needRun = (task) => findRun(task, { ...io, readdir: deps.readdir });
@@ -207,8 +226,9 @@ export function runOps(deps) {
       }
       return { name: w.name, kind: w.kind, model: w.model, auto: w.auto, paneId: w.paneId, worktree: w.worktree, reportDir: w.reportDir, status: res.status, error: res.error, warnings: res.warnings, handoffSubmitted };
     },
-    // Journal entries with tokens and cost of the worker they describe.
-    async withUsage(entries) {
+    // Journal entries with the skills, tokens and cost of the worker they describe.
+    async withUsage(written) {
+      const entries = skillsForEntries(written, (t) => loadRun(t, io));
       try {
         return usageForEntries(entries, { loadRun: (t) => loadRun(t, io), ctx: await usageCtx() });
       } catch {

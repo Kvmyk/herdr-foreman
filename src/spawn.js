@@ -16,6 +16,7 @@ import { recordStartResults } from './startfail.js';
 import { screenTail } from './wait.js';
 import { worktreeRoot, saveRun, loadRun } from './runs.js';
 import { readAuto } from './history.js';
+import { SKILL_NAME } from './skills.js';
 import { fail } from './errors.js';
 
 export const SPEC_PATTERN = /^([a-z][a-z0-9_-]{0,31})=([a-z][a-z0-9-]*)(?::(.+))?$/;
@@ -29,6 +30,30 @@ export function parseSpec(s) {
   const m = SPEC_PATTERN.exec(s);
   if (!m) throw fail('BAD_SPEC', `bad worker spec "${s}"; expected name=kind or name=kind:model (name: lowercase letters, digits, - or _)`);
   return { name: m[1], kind: m[2], model: m[3] ?? null };
+}
+
+export const MAX_SKILLS = 2;
+
+// --skills "<worker>=<id>+<id>,<worker>=<id>" as a Map of worker name to ids.
+export function parseSkills(text, names) {
+  const out = new Map();
+  if (text === null || text === undefined) return out;
+  const bad = (why) => fail('USAGE', `--skills: ${why}; expected "<worker>=<id>+<id>,<worker>=<id>"`);
+  for (const part of String(text).split(',').map((s) => s.trim())) {
+    const at = part.indexOf('=');
+    if (at < 1) throw bad(`cannot read "${part}"`);
+    const name = part.slice(0, at).trim();
+    const ids = part.slice(at + 1).split('+').map((s) => s.trim());
+    if (!names.includes(name)) throw bad(`"${name}" is not a worker of this spawn (${names.join(', ')})`);
+    if (out.has(name)) throw bad(`${name} is listed twice`);
+    const wrong = ids.find((id) => !SKILL_NAME.test(id));
+    if (wrong !== undefined) throw bad(`"${wrong}" is not a skill name`);
+    if (ids.length > MAX_SKILLS) throw bad(`at most ${MAX_SKILLS} skills per worker (${name} has ${ids.length})`);
+    // A copy's folder name has - for :, so these two would share one folder.
+    if (new Set(ids.map((id) => id.replace(/:/g, '-').toLowerCase())).size < ids.length) throw bad(`${name} has the same skill twice`);
+    out.set(name, ids);
+  }
+  return out;
 }
 
 // The command-line arguments a worker's agent starts with (model, effort,
@@ -238,7 +263,7 @@ async function excludeReports({ git, repo, readFile, appendFile, mkdir }) {
 }
 
 export async function spawnWorkers({
-  herdr, git, paths, config, repo, task, specs, pane, newTab = false, effort = null, full = false, auto = false, branch = null, baseBranch = null, includeUncommitted = false, run = null, prepare = null, writeFile, readFile, appendFile, mkdir, sleep = null, now = Date.now, foremanCmd = 'foreman',
+  herdr, git, paths, config, repo, task, specs, pane, newTab = false, effort = null, full = false, auto = false, branch = null, baseBranch = null, includeUncommitted = false, skills = null, skillSource = null, run = null, prepare = null, writeFile, readFile, appendFile, mkdir, sleep = null, now = Date.now, foremanCmd = 'foreman',
 }) {
   const existing = loadRun(task, { paths, readFile });
   const backend = herdr.kind ?? 'herdr';
@@ -267,6 +292,12 @@ export async function spawnWorkers({
   const checked = await validate({ herdr, git, repo, config, task, specs, existing, pane, newTab: newTab || tabs, effort, branch });
   const parsed = checked.parsed;
   const runBranch = existing ? existing.branch : checked.branch;
+  // Every skill is found and checked here, before the snapshot and the worktrees.
+  const wanted = parseSkills(skills, parsed.map((w) => w.name));
+  const chosen = new Map(parsed.map((w) => [w.name, (wanted.get(w.name) ?? []).map((id) => skillSource.resolve(id, w.kind))]));
+  // "No skill" is recorded only when that is known: a skill the user named in
+  // the task may reach a worker through its brief alone.
+  const noSkills = skillSource && !skillSource.namedInTask() ? [] : undefined;
 
   // --base: the branch the run starts from and lands on, instead of HEAD and the current branch.
   if (baseBranch && existing && existing.baseBranch !== baseBranch) {
@@ -330,7 +361,7 @@ export async function spawnWorkers({
     ...(auto ? { auto: true } : {}),
     workers: [
       ...(previous?.workers ?? []).filter(({ name }) => !workers.some((worker) => worker.name === name)),
-      ...workers.map(({ name, kind, model, auto = false, paneId, worktree, branch, reportDir, status = 'starting', error = null }) => ({ name, kind, model, auto, paneId, worktree, branch, reportDir, startedAt, status, error })),
+      ...workers.map(({ name, kind, model, auto = false, paneId, worktree, branch, reportDir, skills: given, status = 'starting', error = null }) => ({ name, kind, model, auto, paneId, worktree, branch, reportDir, ...(given ? { skills: given.map((s) => s.id) } : {}), startedAt, status, error })),
     ],
   });
 
@@ -348,6 +379,11 @@ export async function spawnWorkers({
     // Copy untracked files and run the setup command before the agents start.
     setup = prepare ? await prepare(workers) : { results: [], warnings: [] };
     warnings.push(...setup.warnings);
+    // After the setup, so nothing it does replaces a checked copy.
+    for (const w of workers) {
+      const list = chosen.get(w.name);
+      w.skills = list.length ? list.map((s) => ({ id: s.id, path: skillSource.copy(s, w.worktree).file, ...(s.note ? { note: s.note } : {}), ...(s.requires?.length ? { requires: s.requires } : {}) })) : noSkills;
+    }
 
     // Sandboxed agents (codex) need the repository's .git writable to commit in a worktree.
     const gitDirs = auto ? [await git.commonDir(repo).catch(() => null)].filter(Boolean) : [];
