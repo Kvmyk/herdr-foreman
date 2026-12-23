@@ -19,10 +19,10 @@
     "epoch": "https://epoch.ai/data/benchmark_data.zip",
     "livebench": "https://livebench.ai/",
     "tbench": "https://www.tbench.ai/",
-    "vals": "https://www.vals.ai/benchmarks/",
+    "vals": "https://www.vals.ai/benchmarks",
     "seal": "https://scale.com/leaderboard/",
     "claude-permissions": "https://code.claude.com/docs/en/permission-modes",
-    "codex-docs": "https://developers.openai.com/codex/llms.txt",
+    "codex-docs": "https://learn.chatgpt.com/docs/llms.txt",
     "opencode-permissions": "https://opencode.ai/docs/permissions",
     "agy-headless": "https://antigravity.google/docs/cli/headless/",
     "gemini-migration": "https://github.com/google-gemini/gemini-cli/discussions/27274"
