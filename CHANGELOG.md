@@ -15,9 +15,12 @@ The leader can give each worker up to two hand-picked skills that fit your proje
 - `foreman spawn --skills "<worker>=<id>+<id>"` copies at most two skills into a worker's worktree, outside git. A skill that is unknown, not installed or changed since the install is refused before any worktree is created.
 - In the plan, the leader picks 0, 1 or 2 skills per part and says why. `"autoSkills": false` in `config.json` turns this off; skills you name with `/name` still work.
 - Runs and the journal record which skills each worker had; `foreman show` lists them. From 5 results on both sides, the leader sees results with a skill next to results without one.
+- In the desktop prompt, Tab completes `/skill` and `@path`: suggestions are ranked by best match, folders can be completed, and Tab is bound only while suggestions show.
 
 ### Fixed
 
+- Codex workers start again in a worktree whose path contains a dot, such as the `.herdr-foreman` folder.
+- Copying a skill into the skill folders of your agents no longer crashes on Linux and macOS when one of those paths is a file; that agent is reported as failed and the others still get the skill.
 - The weekly knowledge refresh no longer fails its tests once the date it writes passes the dates the tests assumed were in the future.
 - Vals AI scores are read again after its Vibe Code Bench page moved to version 1.1.1; they are named `vibe-code-bench-v1.1.1`, so scores from different versions never mix.
 
