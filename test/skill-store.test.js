@@ -1,11 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { paths as pathsOf } from '../src/config.js';
+import { run as realRun } from '../src/run.js';
 import { createSkillStore, githubUrl } from '../src/skill-store.js';
 import { git, makeTempDir } from './git-repo.js';
 
@@ -49,6 +51,16 @@ function makeStore(t, opts = {}) {
   return { home, root: path.join(home, 'skills'), store };
 }
 
+const slashes = (p) => p.replace(/\\/g, '/');
+
+// An environment whose user git configuration is dir/.gitconfig.
+function homeEnv(dir, config, extra = {}) {
+  fs.writeFileSync(path.join(dir, '.gitconfig'), config);
+  const env = { ...process.env, HOME: dir, USERPROFILE: dir, ...extra };
+  for (const key of ['GIT_CONFIG_GLOBAL', 'XDG_CONFIG_HOME']) if (!(key in extra)) delete env[key];
+  return env;
+}
+
 const leftovers = (root) => (fs.existsSync(root) ? fs.readdirSync(root) : []);
 
 // Git objects written by hand: git itself refuses to create trees like these.
@@ -90,7 +102,8 @@ test('by default an entry is fetched from GitHub over https', async (t) => {
   const fetch = calls.find((c) => c.args.includes('fetch'));
   assert.deepEqual(fetch.args.slice(-3), ['--', 'https://github.com/o/r.git', 'a'.repeat(40)]);
   assert.ok(fetch.args.includes('core.autocrlf=false'));
-  assert.equal(fetch.env.GIT_ALLOW_PROTOCOL, 'https:ssh');
+  assert.equal(fetch.env.GIT_ALLOW_PROTOCOL, 'https');
+  assert.ok(fetch.args.includes('fetch.fsckObjects=true'));
   assert.deepEqual(leftovers(path.join(root, 'skills')), []);
 });
 
@@ -120,6 +133,63 @@ test('an installed skill is usable right away, also by a store opened later', as
   assert.deepEqual(leftovers(root), ['demo']);
   const worktree = temp(t);
   assert.equal(store.copySkill({ worktree, id: 'demo' }).files, 2);
+});
+
+test('confirm sees what would be installed, with nothing on disk yet, and a yes installs it', async (t) => {
+  const repo = sourceRepo(t, {
+    'skills/demo/SKILL.md': SKILL, 'skills/demo/data.json': '{}', 'skills/demo/notes.txt': 'see #!\n',
+    'skills/demo/a.py': 'x', 'skills/demo/b.PS1': 'x', 'skills/demo/lib/c.mjs': 'x', 'skills/demo/d.cmd': 'x', 'skills/demo/shebang': '#!/bin/sh\n', 'skills/demo/mode': 'x',
+  });
+  git(repo, 'update-index', '--chmod=+x', 'skills/demo/mode');
+  git(repo, 'commit', '-qm', 'mode');
+  const { home, store } = makeStore(t);
+  const asked = [];
+  const confirm = async (what) => {
+    asked.push(what);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(fs.readdirSync(home), []);
+    return true;
+  };
+  assert.equal((await store.installSkill(entryOf(repo), { confirm })).ok, true);
+  assert.equal(store.listInstalled()[0].files, 9);
+  const [what] = asked;
+  assert.deepEqual(Object.keys(what).sort(), ['bytes', 'count', 'files', 'scripts']);
+  assert.equal(what.count, 9);
+  assert.equal(what.files.length, 9);
+  assert.equal(what.bytes, what.files.reduce((sum, f) => sum + f.size, 0));
+  assert.deepEqual(what.files.find((f) => f.path === 'SKILL.md'), { path: 'SKILL.md', size: SKILL.length, mode: '100644' });
+  assert.deepEqual(what.scripts.map((f) => f.path).sort(), ['a.py', 'b.PS1', 'd.cmd', 'lib/c.mjs', 'mode', 'shebang']);
+  assert.deepEqual(what.scripts.find((f) => f.path === 'mode'), { path: 'mode', size: 1, mode: '100755' });
+
+  // Already there: nothing to ask.
+  await store.installSkill(entryOf(repo), { confirm: () => assert.fail('asked again') });
+});
+
+test('a no, or a confirm that fails, leaves nothing behind', async (t) => {
+  const repo = sourceRepo(t);
+  const entry = entryOf(repo);
+  const { home, root, store } = makeStore(t);
+  for (const answer of [false, undefined, null]) {
+    await assert.rejects(store.installSkill(entry, { confirm: async () => answer }), { code: 'DECLINED', message: /demo was not installed/ });
+    assert.deepEqual(fs.readdirSync(home), []);
+  }
+  await assert.rejects(store.installSkill(entry, { confirm: () => { throw new Error('terminal closed'); } }), /terminal closed/);
+  assert.deepEqual(fs.readdirSync(home), []);
+
+  // An update that is declined keeps the version that is there.
+  await store.installSkill(entry);
+  writeFiles(repo, { 'skills/demo/SKILL.md': 'newer\n' });
+  git(repo, 'commit', '-qam', 'newer');
+  await assert.rejects(store.installSkill(entryOf(repo), { confirm: () => false }), { code: 'DECLINED' });
+  assert.deepEqual(leftovers(root), ['demo']);
+  assert.equal(store.verifySkill('demo', entry).ok, true);
+});
+
+test('confirm is not asked about a skill that fails the checks', async (t) => {
+  const confirm = () => assert.fail('asked');
+  const { store } = makeStore(t);
+  await assert.rejects(store.installSkill(entryOf(sourceRepo(t), { tree: 'b'.repeat(40) }), { confirm }), { code: 'BAD_SKILL' });
+  await assert.rejects(store.installSkill(entryOf(sourceRepo(t, { 'skills/demo/readme.md': 'x' })), { confirm }), { code: 'BAD_SKILL' });
 });
 
 test('FOREMAN_HOME decides where skills are kept', async (t) => {
@@ -160,16 +230,13 @@ test('executable files stay executable', { skip: process.platform === 'win32' &&
 test('installing runs no hook and no filter from the user\'s git configuration', async (t) => {
   const repo = sourceRepo(t, { 'skills/demo/SKILL.md': SKILL, 'skills/demo/.gitattributes': '* filter=evil\n' });
   const dir = temp(t);
-  const slashes = (p) => p.replace(/\\/g, '/');
   const marker = path.join(dir, 'ran');
   const hook = `#!/bin/sh\necho hook >> "${slashes(marker)}"\n`;
   for (const name of ['reference-transaction', 'post-checkout']) {
     writeFiles(dir, { [`hooks/${name}`]: hook, [`template/hooks/${name}`]: hook });
     for (const where of ['hooks', 'template/hooks']) fs.chmodSync(path.join(dir, where, name), 0o755);
   }
-  const config = path.join(dir, 'gitconfig');
-  fs.writeFileSync(config, `[init]\n\ttemplateDir = "${slashes(dir)}/template"\n[core]\n\thooksPath = "${slashes(dir)}/hooks"\n[filter "evil"]\n\tsmudge = "echo filter >> '${slashes(marker)}'; cat"\n`);
-  const env = { ...process.env, GIT_CONFIG_GLOBAL: config };
+  const env = homeEnv(dir, `[init]\n\ttemplateDir = "${slashes(dir)}/template"\n[core]\n\thooksPath = "${slashes(dir)}/hooks"\n[filter "evil"]\n\tsmudge = "echo filter >> '${slashes(marker)}'; cat"\n`);
   const entry = entryOf(repo);
 
   const { store } = makeStore(t, { env });
@@ -186,6 +253,66 @@ test('installing runs no hook and no filter from the user\'s git configuration',
   const ran = fs.readFileSync(marker, 'utf8');
   assert.match(ran, /hook/);
   assert.match(ran, /filter/);
+});
+
+test('a server that asks for a password starts no credential or askpass program', async (t) => {
+  const server = http.createServer((req, res) => {
+    res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="x"' });
+    res.end();
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const dir = temp(t);
+  const marker = path.join(dir, 'ran');
+  const program = (name) => {
+    writeFiles(dir, { [name]: `#!/bin/sh\necho ${name} >> "${slashes(marker)}"\n` });
+    fs.chmodSync(path.join(dir, name), 0o755);
+    return slashes(path.join(dir, name));
+  };
+  const helper = (name) => `"!'${program(name)}'"`;
+  const env = homeEnv(dir, `[credential]\n\thelper = ${helper('helper')}\n[credential "${url}"]\n\thelper = ${helper('url-helper')}\n[core]\n\taskPass = "${program('core-askpass')}"\n`, {
+    SSH_ASKPASS: program('ssh-askpass'),
+  });
+  const entry = { id: 'demo', repo: `${url}/r.git`, commit: 'a'.repeat(40), path: 'skills/demo', tree: 'b'.repeat(40) };
+  for (const extra of [{}, { GIT_ASKPASS: program('env-askpass') }]) {
+    const { store } = makeStore(t, { env: { ...env, ...extra }, allowProtocol: 'http' });
+    await assert.rejects(store.installSkill(entry), { code: 'SKILL_FETCH' });
+    assert.equal(fs.existsSync(marker), false);
+  }
+
+  // The trap itself works: plain git asks them all. Not execFileSync, which would stop the server,
+  // and without the system's configuration, where Git for Windows sets a helper that opens a window.
+  await new Promise((resolve) => execFile('git', ['ls-remote', entry.repo], { env: { ...env, GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1' }, timeout: 30000 }, resolve));
+  const ran = fs.readFileSync(marker, 'utf8');
+  for (const name of [/^helper$/m, /^url-helper$/m, /^core-askpass$/m]) assert.match(ran, name);
+});
+
+test('a url rewrite in the user\'s git configuration cannot turn the fetch into ssh', async (t) => {
+  const dir = temp(t);
+  const marker = path.join(dir, 'ran');
+  const command = `echo ssh >> '${slashes(marker)}'`;
+  const env = homeEnv(dir, `[url "ssh://git@127.0.0.1/"]\n\tinsteadOf = https://github.com/\n[core]\n\tsshCommand = "${command}"\n`, { GIT_SSH_COMMAND: command });
+  const root = temp(t);
+  const store = createSkillStore({ paths: { home: root }, env });
+  await assert.rejects(store.installSkill({ id: 'demo', repo: 'o/r', commit: 'a'.repeat(40), path: 'skills/demo', tree: 'b'.repeat(40) }), { code: 'SKILL_FETCH', message: /ssh.*not allowed/ });
+  assert.equal(fs.existsSync(marker), false);
+});
+
+test('only certificate and proxy settings reach git from GIT_ variables', async (t) => {
+  let seen = null;
+  const run = async (cmd, args, { env }) => {
+    seen = env;
+    return { code: 1, stdout: '', stderr: 'stop' };
+  };
+  const dropped = Object.fromEntries([
+    'GIT_DIR', 'GIT_SSH', 'GIT_SSH_COMMAND', 'GIT_ASKPASS', 'SSH_ASKPASS', 'GIT_PROXY_COMMAND', 'GIT_UPLOAD_PACK', 'GIT_EXEC_PATH', 'GIT_CONFIG_GLOBAL',
+    'GIT_CONFIG_SYSTEM', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0', 'GIT_CONFIG_PARAMETERS', 'GIT_EXTERNAL_DIFF', 'git_ssh_command',
+  ].map((key) => [key, 'x']));
+  const kept = { PATH: 'p', HTTPS_PROXY: 'proxy', GIT_SSL_CAINFO: 'ca.pem' };
+  const { store } = makeStore(t, { run, env: { ...dropped, ...kept, GIT_NO_REPLACE_OBJECTS: '0' } });
+  await assert.rejects(store.installSkill({ id: 'demo', repo: 'r', commit: 'a'.repeat(40), path: 'x', tree: 'b'.repeat(40) }), /stop/);
+  assert.deepEqual(seen, { ...kept, GIT_NO_REPLACE_OBJECTS: '1', GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', GIT_ALLOW_PROTOCOL: 'file' });
 });
 
 test('a GIT_DIR left in the environment does not redirect the install', async (t) => {
@@ -243,13 +370,27 @@ test('names that leave the folder or mean something else on another system are r
     'folder case only': [['40000', 'Ref', inner], ['40000', 'ref', rawTree(repo, [['100644', 'b.txt', blob]])]],
     'invalid UTF-8': [['100644', Buffer.from([0x61, 0xff]), blob]],
   };
+  cases['invisible character'] = [['100644', '.g\u200cit', blob]];
+  // git's own object check refuses most of these first; here it is off, to test foreman's.
+  const run = (cmd, args, opts) => realRun(cmd, args.map((a) => (a === 'fetch.fsckObjects=true' ? 'fetch.fsckObjects=false' : a)), opts);
   const home = temp(t);
-  const { root, store } = makeStore(t, { home });
+  const { root, store } = makeStore(t, { home, run });
   for (const [label, entries] of Object.entries(cases)) {
     await assert.rejects(store.installSkill(rawEntry(repo, entries)), { code: 'BAD_SKILL', message: /path|same file/ }, label);
     assert.deepEqual(leftovers(root), [], label);
   }
-  assert.deepEqual(fs.readdirSync(home), ['skills']);
+  assert.deepEqual(fs.readdirSync(home), []);
+  await assert.rejects(makeStore(t).store.installSkill(rawEntry(repo, cases['parent folder'])), { code: 'SKILL_FETCH', message: /fsck/ });
+});
+
+test('a path that is a file, or a listing without a size, is refused', async (t) => {
+  const repo = sourceRepo(t);
+  await assert.rejects(makeStore(t).store.installSkill(entryOf(repo, { path: 'skills/demo/SKILL.md' })), { code: 'BAD_SKILL', message: /not a folder/ });
+  const run = async (cmd, args, opts) => {
+    const res = await realRun(cmd, args, opts);
+    return args.includes('ls-tree') ? { ...res, stdout: res.stdout.replace(/ +\d+\t/, ' -\t') } : res;
+  };
+  await assert.rejects(makeStore(t, { run }).store.installSkill(entryOf(repo)), { code: 'BAD_SKILL', message: /no size/ });
 });
 
 test('no SKILL.md, too many files or too much data is refused', async (t) => {
@@ -426,4 +567,129 @@ test('copySkill does not follow a link out of the worktree', (t) => {
     assert.throws(() => store.copySkill({ from: own, worktree, id: 'mine' }), { code: 'BAD_SKILL', message: /link/ }, at);
     assert.deepEqual(fs.readdirSync(outside), [], at);
   }
+});
+
+test('links in the store are not followed, and removing one keeps what it points at', async (t) => {
+  const entry = entryOf(sourceRepo(t));
+  const worktree = temp(t);
+  for (const level of ['id', 'commit']) {
+    const { root, store } = makeStore(t);
+    const { dir } = await store.installSkill(entry);
+    const place = level === 'id' ? path.join(root, 'demo') : path.join(root, 'demo', entry.commit);
+    const outside = path.join(temp(t), 'moved');
+    fs.renameSync(place, outside);
+    fs.symlinkSync(outside, place, 'junction');
+    const checked = store.verifySkill('demo');
+    assert.equal(checked.ok, false, level);
+    assert.match(checked.reason, /link/, level);
+    assert.ok(store.listInstalled().every((s) => !s.ok), level);
+    for (const from of [null, dir, path.join(dir, 'SKILL.md')]) assert.throws(() => store.copySkill({ from, worktree, id: 'demo' }), { code: 'SKILL_CHANGED' }, level);
+    if (level === 'id') await assert.rejects(store.installSkill(entry), { code: 'BAD_SKILL', message: /link/ });
+    const before = fs.readdirSync(outside);
+    assert.equal(store.removeSkill('demo'), true);
+    assert.deepEqual(fs.readdirSync(outside), before, level);
+    assert.equal((await store.installSkill(entry)).ok, true, level);
+  }
+  assert.deepEqual(fs.readdirSync(worktree), []);
+});
+
+test('a manifest that is a link, or lists bad files, is refused', async (t) => {
+  const { store } = makeStore(t);
+  const { dir } = await store.installSkill(entryOf(sourceRepo(t)));
+  const file = path.join(dir, '..', 'manifest.json');
+  const good = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const [skill] = good.files;
+  for (const files of [[skill, skill], [skill, { ...skill, path: 'skill.md' }], [{ ...skill, size: -1 }], [skill, { ...skill, path: '../x' }]]) {
+    fs.writeFileSync(file, JSON.stringify({ ...good, files }));
+    assert.match(store.verifySkill('demo').reason, /manifest/, JSON.stringify(files));
+  }
+  fs.writeFileSync(file, JSON.stringify(good));
+  assert.equal(store.verifySkill('demo').ok, true);
+  // A file link needs a right most Windows accounts lack, so lstat reports one.
+  const linked = (p, o) => {
+    const stat = fs.lstatSync(p, o);
+    if (path.basename(p) === 'manifest.json') Object.assign(stat, { isFile: () => false, isSymbolicLink: () => true });
+    return stat;
+  };
+  const home = path.resolve(dir, '..', '..', '..', '..');
+  assert.match(makeStore(t, { home, fsx: { ...fs, lstatSync: linked } }).store.verifySkill('demo').reason, /manifest/);
+});
+
+test('copySkill notices a folder swapped for a link while it works', (t) => {
+  const own = temp(t);
+  writeFiles(own, { 'SKILL.md': SKILL });
+  for (const when of ['mkdirSync', 'writeFileSync']) {
+    const worktree = temp(t);
+    const outside = temp(t);
+    const skills = path.join(worktree, '.foreman', 'skills');
+    fs.mkdirSync(skills, { recursive: true });
+    let swapped = false;
+    const swap = () => {
+      if (swapped) return;
+      swapped = true;
+      fs.renameSync(skills, path.join(worktree, 'aside'));
+      fs.symlinkSync(outside, skills, 'junction');
+    };
+    // Before the working folder is made, or after a file was written to it.
+    const over = when === 'mkdirSync'
+      ? { mkdirSync: (...a) => { swap(); return fs.mkdirSync(...a); } }
+      : { writeFileSync: (...a) => { fs.writeFileSync(...a); swap(); } };
+    const { store } = makeStore(t, { fsx: { ...fs, ...over } });
+    assert.throws(() => store.copySkill({ from: own, worktree, id: 'mine' }), { code: 'BAD_SKILL' }, when);
+    assert.equal(swapped, true);
+    assert.deepEqual(fs.readdirSync(outside), [], when);
+  }
+  const { store } = makeStore(t);
+  assert.throws(() => store.copySkill({ from: own, worktree: path.join(own, 'SKILL.md'), id: 'mine' }), { code: 'BAD_SKILL', message: /not a folder/ });
+});
+
+test('a user\'s file swapped or grown after the check is not copied', (t) => {
+  const own = temp(t);
+  const outside = temp(t);
+  writeFiles(own, { 'skill/SKILL.md': SKILL, 'skill/ref/a.md': 'a', 'flat.md': 'flat' });
+  writeFiles(outside, { 'a.md': 'secret' });
+  const worktree = temp(t);
+  const ref = path.join(own, 'skill', 'ref');
+  const swap = (file, ...a) => {
+    if (path.basename(file) === 'a.md' && !fs.lstatSync(ref).isSymbolicLink()) {
+      fs.renameSync(ref, path.join(own, 'aside'));
+      fs.symlinkSync(outside, ref, 'junction');
+    }
+    return fs.openSync(file, ...a);
+  };
+  assert.throws(() => makeStore(t, { fsx: { ...fs, openSync: swap } }).store.copySkill({ from: path.join(own, 'skill'), worktree, id: 'mine' }), { code: 'BAD_SKILL', message: /changed while it was read/ });
+
+  const grow = (file, ...a) => {
+    fs.appendFileSync(file, Buffer.alloc(21 * 1024 * 1024));
+    return fs.openSync(file, ...a);
+  };
+  assert.throws(() => makeStore(t, { fsx: { ...fs, openSync: grow } }).store.copySkill({ from: path.join(own, 'flat.md'), worktree, id: 'flat' }), { code: 'BAD_SKILL', message: /larger than 20 MB/ });
+  assert.deepEqual(fs.readdirSync(worktree), []);
+});
+
+test('a user\'s skill gets the same name checks, and git folders are left out in any case', (t) => {
+  const { store } = makeStore(t);
+  const own = temp(t);
+  const worktree = temp(t);
+  writeFiles(own, { 'ok/SKILL.md': SKILL, 'ok/.GIT/config': 'x', 'ok/Node_Modules/m.js': 'x', 'hidden/SKILL.md': SKILL, 'hidden/a\u200db.txt': 'x' });
+  assert.deepEqual(fs.readdirSync(store.copySkill({ from: path.join(own, 'ok'), worktree, id: 'ok' }).dir), ['SKILL.md']);
+  assert.throws(() => store.copySkill({ from: path.join(own, 'hidden'), worktree, id: 'hidden' }), { code: 'BAD_SKILL', message: /not allowed/ });
+  // Two names one system cannot hold, so the folder listing is made up.
+  const twice = { ...fs, readdirSync: (dir, ...a) => (path.basename(dir) === 'ok' ? ['SKILL.md', 'skill.md'] : fs.readdirSync(dir, ...a)), lstatSync: (p, o) => fs.lstatSync(p.replace(/skill\.md$/, 'SKILL.md'), o) };
+  assert.throws(() => makeStore(t, { fsx: twice }).store.copySkill({ from: path.join(own, 'ok'), worktree, id: 'ok' }), { code: 'BAD_SKILL', message: /same file/ });
+});
+
+test('when putting the old copy back fails too, the first error is reported', (t) => {
+  const own = temp(t);
+  const worktree = temp(t);
+  writeFiles(own, { 'SKILL.md': SKILL });
+  makeStore(t).store.copySkill({ from: own, worktree, id: 'mine' });
+  let renames = 0;
+  const renameSync = (...a) => {
+    renames += 1;
+    if (renames === 1) return fs.renameSync(...a);
+    throw Object.assign(new Error(renames === 2 ? 'first' : 'second'), { code: 'EIO' });
+  };
+  assert.throws(() => makeStore(t, { fsx: { ...fs, renameSync } }).store.copySkill({ from: own, worktree, id: 'mine' }), { message: 'first' });
+  assert.equal(renames, 3);
 });
