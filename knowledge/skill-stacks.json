@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "revision": 1,
   "categories": ["analysis", "security-audit", "testing", "bugfix", "feature", "refactor", "test-writing", "docs"],
   "skills": [
     {

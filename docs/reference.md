@@ -64,6 +64,7 @@ Other kinds herdr can start (`cursor`, `devin`, `cline`, `omp`, `mastracode`, `c
 | `foreman skills stack [--json]` | What this project is built with, the catalog skills that fit it, and which of them are installed; no network |
 | `foreman skills add <id> [--yes] [--json]` | Install a catalog skill for workers and for your own agents; shows what it is and asks first. See [Skills for workers](#skills-for-workers) |
 | `foreman skills remove <id> [--json]` | Undo that; copies you changed since stay |
+| `foreman skills refresh [<id>] [--yes] [--json]` | Review updates for one or all skills installed by foreman |
 | `foreman new` | Open the task prompt in this terminal; plain `foreman` does the same once setup has run |
 | `foreman launcher [--ensure] [--json]` | A terminal that stays open and takes one task after another, for the Herdr phone app; `--ensure` opens one when `config.json` has `"launcher": true`, in the Herdr app space used last |
 | `foreman launcher on\|off [--json]` | Turn the launcher on (saved as `"launcher": true` in `config.json`, and opened now) or off (saved as `false`; the launcher terminal foreman opened is closed) |
@@ -99,6 +100,7 @@ foreman comes with a small catalog of skills, each pinned to one commit and its 
 
 - **Finding out what fits:** `foreman skills stack` reads files such as `package.json`, `requirements.txt` and `prisma/schema.prisma`; it uses neither the network nor a model.
 - **Installing:** only you do this, with `foreman skills add <id>`. It fetches that one commit from GitHub, compares it with the catalog, then shows the repository, commit, license, number of files, scripts and every folder it will write to, and asks. `--yes` agrees in advance and is required without a terminal. Nothing in the skill is run.
+- **Updates** from `foreman skills refresh` or `foreman knowledge refresh` use the newest valid catalog revision from the foreman repository, the local cache or the bundled copy. Set `"knowledgeUrl": false` to skip fetching the catalog. Both commands show the old and new commits and ask before each update. Press Enter to keep the current version. With `--json` or no terminal they only list pending skill updates. Pass `--yes` to accept all proposed updates in advance. Only unchanged agent copies made by foreman get updated.
 - **Your own agents:** the skill is also copied into the `skills` folder of each agent whose folder exists (the user folders in the table above, for example `~/.claude/skills/<id>`), so you can use it outside foreman. A skill of that name you already have is left alone. `foreman skills remove <id>` deletes these copies, except those you changed.
 - **In a run:** `foreman spawn --skills` checks every skill before it creates a worktree. A skill that is unknown, not installed, or changed since it was installed stops the spawn. The copy goes to `.foreman/skills/<id>/` in the worktree, which git ignores. It also takes your own skills by name. `foreman show` lists each worker's skills, and `foreman respawn` keeps them.
 - **Does it help?** `foreman journal add` stores each worker's skills from the run record. From 5 results with a skill and 5 without one in the same category, the leader sees the two side by side. Read it as a comparison, not as proof. Known limit: "without" means foreman gave the worker no skill. An agent that loads your own skills by itself (claude does, also in a lean start) may still have used one, including one that `skills add` copied there.
@@ -119,6 +121,7 @@ Everything lives in `~/.herdr-foreman/` (set `FOREMAN_HOME` to move it):
 | `worktrees/` | Worker worktrees, outside your repository |
 | `runs/` | One record per task, plus worker reports |
 | `skills/` | Catalog skills you installed, with a hash of every file |
+| `skill-catalog-cache.json` | Latest validated update catalog. The installed skill keeps its accepted version independently. |
 | `skill-copies.json` | The copies `foreman skills add` made in your agents' folders, so `remove` can undo them |
 
 ## Settings (config.json)

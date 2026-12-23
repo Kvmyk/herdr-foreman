@@ -10,6 +10,7 @@ import { spawnWorkers } from '../src/spawn.js';
 import { skillOps } from '../src/skill-commands.js';
 import { createSkillStore } from '../src/skill-store.js';
 import { getSkill, loadCatalog } from '../src/skill-catalog.js';
+import { builtinKnowledge } from '../src/knowledge.js';
 import { git, makeRepo } from './git-repo.js';
 import { SKILL_TEXT, tempDir, writeTree, seedSkill } from './skill-fixtures.js';
 
@@ -27,6 +28,7 @@ function setup(t, { files = { 'a.txt': 'one\n' }, tty = false, answer = null, co
   const s = { user, home, repo, out: '', err: '', asked: [], claude: path.join(user, '.claude', 'skills', ID) };
   s.deps = {
     run,
+    fetchImpl: async () => { throw new Error('offline'); },
     env: {},
     cwd: repo,
     homedir: user,
@@ -46,14 +48,15 @@ function setup(t, { files = { 'a.txt': 'one\n' }, tty = false, answer = null, co
     skillStore: createSkillStore({ paths: { home }, repoUrl: (name) => sources.get(name) ?? path.join(user, 'no-such-repository'), allowProtocol: 'file' }),
   };
   // Points the catalog entry of ID at a repository made here.
-  s.publish = () => {
+  s.publish = (text = SKILL_TEXT) => {
     const source = tempDir(t, 'foreman-source-');
-    writeTree(source, { 'skill/SKILL.md': SKILL_TEXT, 'skill/scripts/run.sh': 'exit 1\n', 'other.txt': 'not part of it\n' });
+    const folder = getSkill(ID).path;
+    writeTree(source, { [`${folder}/SKILL.md`]: text, [`${folder}/scripts/run.sh`]: 'exit 1\n', 'other.txt': 'not part of it\n' });
     git(source, 'init', '-q');
     for (const [key, value] of [['user.email', 'test@example.com'], ['user.name', 'test'], ['commit.gpgsign', 'false'], ['core.autocrlf', 'false']]) git(source, 'config', key, value);
     git(source, 'add', '-A');
     git(source, 'commit', '-q', '-m', 'init');
-    const entry = { ...getSkill(ID), commit: git(source, 'rev-parse', 'HEAD'), path: 'skill', tree: git(source, 'rev-parse', 'HEAD:skill') };
+    const entry = { ...getSkill(ID), commit: git(source, 'rev-parse', 'HEAD'), tree: git(source, 'rev-parse', `HEAD:${folder}`) };
     sources.set(entry.repo, source);
     const catalog = loadCatalog();
     s.deps.skillCatalog = { ...catalog, skills: catalog.skills.map((x) => (x.id === ID ? entry : x)) };
@@ -69,13 +72,13 @@ function setup(t, { files = { 'a.txt': 'one\n' }, tty = false, answer = null, co
 }
 
 test('only the exact forms of foreman skills are commands', () => {
-  for (const line of ['skills', 'skills --json', 'skills --cwd /x', 'skills stack', 'skills stack --json', `skills add ${ID}`, `skills add ${ID} --yes`, `skills remove ${ID}`]) {
+  for (const line of ['skills', 'skills --json', 'skills --cwd /x', 'skills stack', 'skills stack --json', `skills add ${ID}`, `skills add ${ID} --yes`, `skills remove ${ID}`, 'skills refresh', `skills refresh ${ID} --yes --json`, 'knowledge refresh --yes']) {
     assert.equal(route(line.split(' ')).kind, 'command', line);
   }
   for (const line of ['skills are broken', 'skills add a page', 'skills add Login', 'skills stack overflow link', 'skills remove']) {
     assert.deepEqual(route(line.split(' ')), { kind: 'start', task: line });
   }
-  for (const line of ['skills --yes', 'skills stack --yes', 'skills stack --cwd /x', `skills remove ${ID} --yes`]) {
+  for (const line of ['skills --yes', 'skills stack --yes', 'skills stack --cwd /x', `skills remove ${ID} --yes`, 'skills refresh --cwd /x', 'knowledge show --yes', 'knowledge validate x --yes']) {
     assert.equal(route(line.split(' ')).kind, 'usage', line);
   }
 });
@@ -144,6 +147,122 @@ test('skills add without a terminal needs --yes, and says so before it looks at 
   assert.deepEqual(JSON.parse(s.out).agents, [{ agents: ['claude'], dir: s.claude, status: 'copied' }]);
   assert.equal(await s.main('skills', 'add', 'no-such-skill', '--yes'), 2);
   assert.match(s.err, /foreman -- skills add no-such-skill/);
+});
+
+const updated = SKILL_TEXT + 'New instructions.\n';
+function offerUpdate(s) {
+  const entry = s.publish(updated);
+  entry.note = 'New note';
+  const catalog = { ...s.deps.skillCatalog, revision: 2 };
+  delete s.deps.skillCatalog;
+  s.deps.fetchImpl = async (url) => {
+    if (url === 'https://raw.githubusercontent.com/Kvmyk/herdr-foreman/main/knowledge/skill-stacks.json') return Response.json(catalog);
+    if (url === DEFAULT_CONFIG.knowledgeUrl) return Response.json(builtinKnowledge());
+    if (url === 'https://models.dev/api.json') return Response.json({});
+    throw new Error('unexpected URL');
+  };
+  return { entry, catalog };
+}
+
+async function checkUsable(s, text) {
+  Object.assign(s.deps, { which: () => null, readJson: () => null });
+  assert.equal(await s.main('brief', '--json'), 0, s.err);
+  assert.ok(JSON.parse(s.out).skills.candidates.find((c) => c.id === ID).installed);
+  const { workers } = await spawn(s, `w1=${ID}`);
+  assert.equal(fs.readFileSync(workers[0].skills[0].path, 'utf8'), text);
+  return workers[0].skills[0];
+}
+
+test('refresh previews the exact change before consent, and declining keeps the old skill usable', async (t) => {
+  const s = setup(t, { tty: true });
+  seedSkill(s.home, ID);
+  assert.equal(await s.main('skills', 'add', ID, '--yes'), 0);
+  const { entry } = offerUpdate(s);
+  assert.equal(await s.main('skills', 'refresh', ID), 0, s.err);
+  for (const value of [entry.repo, getSkill(ID).commit, entry.commit, 'scripts/run.sh', s.claude, 'declined']) assert.ok(s.out.includes(value), s.out);
+  assert.equal(s.asked.length, 1);
+  assert.match(s.asked[0], /y\/N/);
+  assert.equal(fs.readFileSync(path.join(s.claude, 'SKILL.md'), 'utf8'), SKILL_TEXT);
+  await checkUsable(s, SKILL_TEXT);
+});
+
+test('refresh cannot reinstall a skill removed while its preview was open', async (t) => {
+  const s = setup(t, { tty: true });
+  seedSkill(s.home, ID);
+  offerUpdate(s);
+  s.deps.confirm = async () => {
+    s.deps.skillStore.removeSkill(ID);
+    return true;
+  };
+  assert.equal(await s.main('skills', 'refresh', ID), 1);
+  assert.equal(s.deps.skillStore.verifySkill(ID).ok, false);
+});
+
+test('refresh reports pending pins without consent, then updates just installed, unchanged copies', async (t) => {
+  const s = setup(t);
+  seedSkill(s.home, ID);
+  fs.mkdirSync(path.join(s.user, '.codex'));
+  assert.equal(await s.main('skills', 'add', ID, '--yes'), 0);
+  writeTree(s.claude, { 'SKILL.md': 'mine' });
+  fs.mkdirSync(path.join(s.user, '.gemini'));
+  const { entry } = offerUpdate(s);
+  assert.equal(await s.main('skills', 'refresh'), 0, s.err);
+  assert.match(s.out, /pending/);
+  s.deps.stdin.isTTY = s.deps.stdout.isTTY = true;
+  assert.equal(await s.main('knowledge', 'refresh', '--json'), 0, s.err);
+  const result = JSON.parse(s.out);
+  assert.equal(result.skills.results[0].status, 'pending');
+  assert.ok(result.families > 0);
+  assert.equal(s.deps.skillStore.verifySkill(ID, getSkill(ID)).ok, true);
+  assert.equal(await s.main('knowledge', 'refresh', '--json', '--yes'), 0, s.err);
+  assert.equal(JSON.parse(s.out).skills.results[0].status, 'updated');
+  assert.deepEqual(s.asked, []);
+  assert.equal(s.deps.skillStore.verifySkill(ID, entry).ok, true);
+  assert.equal(fs.readFileSync(path.join(s.claude, 'SKILL.md'), 'utf8'), 'mine');
+  assert.equal(fs.readFileSync(path.join(s.user, '.codex', 'skills', ID, 'SKILL.md'), 'utf8'), updated);
+  assert.equal(fs.existsSync(path.join(s.user, '.gemini', 'skills', ID)), false);
+  assert.equal(s.deps.skillStore.listInstalled().length, 1);
+  assert.equal(await s.main('skills', 'refresh', '--json'), 0);
+  assert.equal(JSON.parse(s.out).results[0].status, 'current');
+  assert.equal((await checkUsable(s, updated)).note, 'New note');
+});
+
+test('refresh keeps the last valid catalog across invalid and offline responses, with no downgrade on cache loss', async (t) => {
+  const s = setup(t);
+  seedSkill(s.home, ID);
+  const { entry, catalog } = offerUpdate(s);
+  seedSkill(s.home, 'sharp-edges');
+  assert.equal(await s.main('skills', 'refresh', ID, '--json'), 0, s.err);
+  assert.deepEqual(JSON.parse(s.out).results.map((r) => r.id), [ID]);
+  assert.equal(JSON.parse(s.out).results[0].commit, entry.commit);
+  catalog.revision = 1;
+  assert.equal(await s.main('skills', 'refresh', '--json'), 0);
+  assert.equal(JSON.parse(s.out).source, 'cache');
+  catalog.revision = 3;
+  catalog.skills = [];
+  assert.equal(await s.main('skills', 'refresh', '--json'), 0);
+  assert.ok(JSON.parse(s.out).warnings.length);
+  s.deps.fetchImpl = async () => { throw new Error('offline'); };
+  assert.equal(await s.main('skills', 'refresh', ID, '--json', '--yes'), 0, s.err);
+  assert.equal(JSON.parse(s.out).results[0].status, 'updated');
+  fs.writeFileSync(s.deps.paths.skillCatalogCache, '{');
+  assert.equal(await s.main('skills', 'refresh', '--yes', '--json'), 0, s.err);
+  assert.equal(JSON.parse(s.out).source, 'builtin');
+  assert.equal(s.deps.skillStore.verifySkill(ID, entry).ok, true);
+  await checkUsable(s, updated);
+});
+
+test('refresh does not install a user skill, and a wrong tree leaves the store usable', async (t) => {
+  const s = setup(t);
+  writeTree(s.claude, { 'SKILL.md': 'mine' });
+  const { entry } = offerUpdate(s);
+  entry.tree = '0'.repeat(40);
+  assert.equal(await s.main('skills', 'refresh', '--yes', '--json'), 0);
+  assert.deepEqual(JSON.parse(s.out).results, []);
+  seedSkill(s.home, ID);
+  assert.equal(await s.main('skills', 'refresh', '--yes', '--json'), 1);
+  assert.match(JSON.parse(s.out).results[0].reason, /tree/);
+  await checkUsable(s, SKILL_TEXT);
 });
 
 // Real git, real store checks and copies; only the panes are faked.
