@@ -123,6 +123,9 @@ test('auto args: lists, or a function of the folders the agent must write', () =
   // Dots and spaces in the path stay out of the -c key, which codex would split at the dots.
   const dotted = '/home/k/.herdr-foreman/my app.v2/a1';
   assert.deepEqual(trustArgsOf(PROBES.codex, { worktree: dotted }), ['-c', `projects={"${dotted}"={trust_level="trusted"}}`]);
+  // A Windows path: each backslash is escaped once, for the TOML string.
+  assert.deepEqual(trustArgsOf(PROBES.codex, { worktree: 'C:\\Users\\k\\.herdr-foreman\\a1' }),
+    ['-c', String.raw`projects={"C:\\Users\\k\\.herdr-foreman\\a1"={trust_level="trusted"}}`]);
   assert.deepEqual(trustArgsOf(PROBES.pi, { worktree: '/w/a' }), ['--approve']);
   assert.deepEqual(trustArgsOf(PROBES.claude, { worktree: '/w/a' }), []);
   assert.deepEqual(trustArgsOf(PROBES.pi, {}), []);
@@ -209,9 +212,30 @@ test('a remembered default that is no longer listed is dropped with a note', asy
   assert.match(a.reason, /github-copilot\/gpt-5\.3-codex/);
 });
 
+test('codex is probed with the trust arguments, and a rejected one is not called a missing sign-in', async () => {
+  const ok = { stdout: 'Logged in using ChatGPT' };
+  const bad = { code: 1, stderr: 'Error: unknown configuration field `projects.*.x` for -c/--config.' };
+  const good = fakeRun([[/^codex -c projects=.* login status$/, ok]]);
+  assert.equal((await PROBES.codex.probe(ctx(good))).status, 'ready');
+  assert.equal(good.calls.length, 1);
+  assert.match(good.calls[0].args[1], /^projects=\{"[^"]*\/\.[^"]*"=\{trust_level="trusted"\}\}$/);
+
+  const rejected = await PROBES.codex.probe(ctx(fakeRun([[/ -c /, bad], ['codex login status', ok]])));
+  assert.equal(rejected.status, 'unavailable');
+  assert.match(rejected.reason, /^codex rejects foreman's start arguments: Error: unknown configuration field/);
+
+  const out = await PROBES.codex.probe(ctx(fakeRun([[/login status$/, { code: 1, stderr: 'Not logged in' }]])));
+  assert.match(out.reason, /^not signed in; run "codex login" \(Not logged in\)/);
+
+  // A .cmd shim takes no double quotes: the same value goes in single ones.
+  const shim = fakeRun([[/"/, () => { throw Object.assign(new Error('argument not allowed'), { code: 'UNSAFE_ARG' }); }], [/ -c .* login status$/, ok]]);
+  assert.equal((await PROBES.codex.probe(ctx(shim))).status, 'ready');
+  assert.match(shim.calls[1].args[1], /^projects=\{'[^']+'=\{trust_level='trusted'\}\}$/);
+});
+
 test('codex whose token ran out long ago is unavailable although login status is fine', async () => {
   const jwt = (exp) => `h.${Buffer.from(JSON.stringify({ exp })).toString('base64url')}.s`;
-  const run = fakeRun({ 'codex login status': { stdout: 'Logged in using ChatGPT' } });
+  const run = fakeRun([[/^codex .*login status$/, { stdout: 'Logged in using ChatGPT' }]]);
   const file = path.join(home, '.codex', 'auth.json');
   const now = () => Date.parse('2026-11-09T00:00:00Z');
   const old = { [file]: { auth_mode: 'chatgpt', tokens: { access_token: jwt(1778783372) }, last_refresh: '2026-05-04T18:29:24Z' } };
@@ -230,7 +254,7 @@ async function codexIn(files) {
   try {
     mkdirSync(path.join(dir, '.codex'));
     for (const [name, text] of Object.entries(files)) writeFileSync(path.join(dir, '.codex', name), text);
-    const run = fakeRun({ 'codex login status': { stdout: 'Logged in using ChatGPT' } });
+    const run = fakeRun([[/^codex .*login status$/, { stdout: 'Logged in using ChatGPT' }]]);
     return await PROBES.codex.probe({ ...ctx(run), home: dir });
   } finally {
     rmSync(dir, { recursive: true, force: true });
