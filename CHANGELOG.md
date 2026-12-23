@@ -6,7 +6,9 @@ Convention: each release section starts with a highlight of 1-2 lines saying wha
 
 ## [Unreleased]
 
-The leader can give each worker up to two hand-picked skills that fit your project; you decide which ones get installed.
+## [0.17.0] - 2026-12-24
+
+The leader can give each worker up to two hand-picked skills that fit your project; you decide which ones get installed and updated. Codex workers start again.
 
 ### Added
 
@@ -355,7 +357,8 @@ First public release.
 - Lower token use: `foreman wait` instead of polling, lean Claude starts, effort per worker and compact JSON.
 - Logo, banners, demo video, GIF and LinkedIn cut, with the scripts that make them.
 
-[Unreleased]: https://github.com/Kvmyk/herdr-foreman/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/Kvmyk/herdr-foreman/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/Kvmyk/herdr-foreman/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/Kvmyk/herdr-foreman/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/Kvmyk/herdr-foreman/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/Kvmyk/herdr-foreman/compare/v0.13.3...v0.14.0
