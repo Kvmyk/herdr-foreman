@@ -14,7 +14,16 @@ const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 // home: the user's home folder; paths.home is foreman's.
 export function createSkillAgents({ paths, home, env = {}, fsx = nodeFs }) {
   const file = path.join(paths.home, 'skill-copies.json');
-  const lstat = (p) => fsx.lstatSync(p, { throwIfNoEntry: false });
+  // POSIX throws ENOTDIR (not ENOENT) when a parent segment is a file, so
+  // throwIfNoEntry alone does not suppress it like Windows does.
+  const lstat = (p) => {
+    try {
+      return fsx.lstatSync(p, { throwIfNoEntry: false });
+    } catch (err) {
+      if (err?.code === 'ENOTDIR') return undefined;
+      throw err;
+    }
+  };
   const removeDir = (dir) => fsx.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 
   // On Windows a virus scanner can hold files that were just written.

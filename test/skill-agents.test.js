@@ -105,3 +105,25 @@ test('a folder that cannot be written is reported and the others still get the s
   assert.ok(claude.reason);
   assert.equal(codex.status, 'copied');
 });
+
+test('POSIX ENOTDIR on lstat under a file skills path fails only that target', (t) => {
+  const s = setup(t);
+  const claudeSkills = path.join(s.user, '.claude', 'skills');
+  fs.writeFileSync(claudeSkills, 'a file, not a folder');
+  const fsx = {
+    ...fs,
+    lstatSync(p, opts) {
+      if (path.dirname(p) === claudeSkills) {
+        const err = new Error(`ENOTDIR: not a directory, lstat '${p}'`);
+        err.code = 'ENOTDIR';
+        throw err;
+      }
+      return fs.lstatSync(p, opts);
+    },
+  };
+  const agents = createSkillAgents({ paths: { home: s.home }, home: s.user, fsx });
+  const [claude, codex] = agents.copy(ID, s.installed(), agents.plan(ID));
+  assert.equal(claude.status, 'failed');
+  assert.ok(claude.reason);
+  assert.equal(codex.status, 'copied');
+});
