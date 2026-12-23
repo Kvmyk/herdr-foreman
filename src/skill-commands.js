@@ -1,9 +1,8 @@
 // The skills foreman can give to a worker: what fits this project (skills
 // stack, the leader's brief), installing and removing catalog skills (skills
-// add, skills remove), and finding the ones named in spawn --skills. Only
-// `skills add` uses the network. cli.js only routes here.
+// add, refresh, remove), and finding the ones named in spawn --skills.
 import path from 'node:path';
-import { loadCatalog, detectStacks, candidatesFor, getSkill, getStack } from './skill-catalog.js';
+import { loadCatalog, refreshCatalog, detectStacks, candidatesFor, getSkill, getStack } from './skill-catalog.js';
 import { createSkillStore } from './skill-store.js';
 import { createSkillAgents } from './skill-agents.js';
 import { listSkills, parseSkillRefs } from './skills.js';
@@ -17,6 +16,7 @@ export function skillsSyntax(p, flags = {}) {
   const only = (...allowed) => Object.keys(flags).every((f) => allowed.includes(f));
   if (p.length === 0) return only('--cwd', '--json');
   if (p[0] === 'stack') return p.length === 1 && only('--json');
+  if (p[0] === 'refresh') return (p.length === 1 || (p.length === 2 && SKILL_ID.test(p[1]))) && only('--yes', '--json');
   if (p[0] === 'add') return p.length === 2 && SKILL_ID.test(p[1]) && only('--yes', '--json');
   if (p[0] === 'remove') return p.length === 2 && SKILL_ID.test(p[1]) && only('--json');
   return false;
@@ -93,10 +93,17 @@ export function skillOps(deps) {
   const openAgents = () => createSkillAgents({ paths, home: deps.homedir ?? null, env: deps.env });
   const listed = (cwd, repo) => listSkills({ cwd, repo, home: deps.homedir, env: deps.env, readdir: deps.readdir, readFile: deps.readFile, exists: deps.exists });
 
-  // How a catalog skill stands in foreman's store: { state: ok | problem | missing, reason }.
+  // Keep the accepted pin and metadata until the user accepts another
+  // version. Older installations predate the catalog snapshot.
   function inStore(store, entry) {
-    const checked = store.verifySkill(entry.id, entry);
-    if (checked.ok) return { state: 'ok' };
+    const checked = store.verifySkill(entry.id);
+    if (checked.ok) {
+      const { manifest } = checked;
+      const accepted = manifest.catalogEntry ?? entry;
+      if (manifest.repo !== accepted.repo || manifest.path !== accepted.path) return { state: 'problem', reason: 'wrong skill source' };
+      if (manifest.commit === accepted.commit && manifest.tree !== accepted.tree) return { state: 'problem', reason: 'wrong skill tree' };
+      return { state: 'ok', entry: accepted };
+    }
     return checked.reason === 'it is not installed' ? { state: 'missing' } : { state: 'problem', reason: checked.reason };
   }
 
@@ -106,7 +113,8 @@ export function skillOps(deps) {
     const own = new Set(listed(repo, repo).filter((s) => s.kind === 'skill').map((s) => s.name));
     const stacks = detectStacks({ repo, readFile: deps.readFile, exists: deps.exists, readdir: deps.readdir, catalog });
     const skills = candidatesFor({ stacks, catalog }).map((c) => {
-      const { state, reason } = inStore(store, getSkill(c.id, catalog));
+      const { state, reason, entry } = inStore(store, getSkill(c.id, catalog));
+      if (entry) Object.assign(c, { note: entry.note, requires: entry.requires, description: entry.description, categories: entry.categories });
       // A damaged store copy is not usable, even when an agent has the skill too: spawn refuses it.
       const source = state === 'ok' ? 'foreman' : state === 'missing' && own.has(c.id) ? 'user' : null;
       return { ...c, installed: source !== null, source, ...(state === 'problem' ? { problem: reason } : {}) };
@@ -120,7 +128,82 @@ export function skillOps(deps) {
     return entry;
   }
 
+  async function install({ entry, revision, ask, store, agents, targets, previous }) {
+    const { id } = entry;
+    let previewed = false;
+    const confirm = async ({ files, scripts }, installed = false) => {
+      previewed = true;
+      targets ??= agents.plan(id);
+      const preview = formatPreview({ entry, files, scripts, storeDir: path.join(paths.home, 'skills', id), targets, installed });
+      if (await ask(previous ? `Current commit: ${previous.commit}\n${preview}` : preview) !== true) return false;
+      if (previous && !store.verifySkill(id, previous).ok) throw fail('SKILL_CHANGED', `${id} changed or was removed during refresh`);
+      return true;
+    };
+    let skill;
+    try {
+      skill = await store.installSkill(entry, { confirm, revision });
+    } catch (err) {
+      if (err.code === 'DECLINED') return null;
+      throw err;
+    }
+    // Already in the store: the copies still need a yes.
+    if (!previewed) {
+      const { files } = skill.manifest;
+      if (!await confirm({ files, scripts: files.filter(looksLikeScript) }, true)) return null;
+    }
+    return { id, commit: entry.commit, dir: skill.dir, agents: agents.copy(id, skill, targets) };
+  }
+
+  async function refreshSkills({ id, ask, online = true }) {
+    const store = openStore();
+    const agents = openAgents();
+    const { catalog: latest, source, warnings } = await refreshCatalog(deps, catalog, online);
+    const results = [];
+    for (const item of store.listInstalled()) {
+      if (id && item.id !== id) continue;
+      const entry = getSkill(item.id, latest);
+      const result = { id: item.id, previous: item.commit, commit: entry?.commit, tree: entry?.tree, repo: entry?.repo, status: 'skipped' };
+      results.push(result);
+      try {
+        if (!item.ok) throw new Error(item.reason);
+        if (!entry) {
+          result.reason = 'no longer in the catalog';
+          continue;
+        }
+        const { manifest, reason } = store.verifySkill(item.id);
+        if (!manifest) throw new Error(reason);
+        if (manifest.repo !== entry.repo || manifest.path !== entry.path) {
+          result.reason = 'source changed';
+          continue;
+        }
+        const current = manifest.commit === entry.commit && manifest.tree === entry.tree;
+        if (!current && manifest.catalogEntry?.revision >= latest.revision) {
+          result.reason = 'no newer catalog available';
+          continue;
+        }
+        const targets = agents.updates(item.id, current ? manifest : null);
+        if (current && !targets.length) {
+          result.status = 'current';
+          continue;
+        }
+        if (!ask) {
+          result.status = 'pending';
+          continue;
+        }
+        const added = await install({ entry, revision: latest.revision, ask, store, agents, targets, previous: manifest });
+        result.status = added ? 'updated' : 'declined';
+        if (added) result.agents = added.agents;
+      } catch (err) {
+        result.status = 'failed';
+        result.reason = err.message;
+      }
+    }
+    if (id && !results.length) throw fail('USAGE', `the skill "${id}" is not installed by foreman`);
+    return { source, warnings, results };
+  }
+
   return {
+    refreshSkills,
     fittingSkills: fitting,
     skillStack({ repo, autoSkills = true }) {
       const { stacks, skills } = fitting(repo);
@@ -128,29 +211,11 @@ export function skillOps(deps) {
     },
     // ask: awaited with the preview text; only true goes on. Returns null when declined.
     async addSkill({ id, ask }) {
-      const entry = catalogEntry(id);
       const store = openStore();
-      const agents = openAgents();
-      let targets = null;
-      const confirm = async ({ files, scripts }, installed = false) => {
-        targets = agents.plan(id);
-        return await ask(formatPreview({ entry, files, scripts, storeDir: path.join(paths.home, 'skills', id), targets, installed })) === true;
-      };
-      let skill = store.verifySkill(id, entry);
-      if (!skill.ok) {
-        try {
-          skill = await store.installSkill(entry, { confirm });
-        } catch (err) {
-          if (err.code === 'DECLINED') return null;
-          throw err;
-        }
-      }
-      // It was there already, so the store did not ask: the copies still need a yes.
-      if (!targets) {
-        const { files } = skill.manifest;
-        if (!await confirm({ files, scripts: files.filter(looksLikeScript) }, true)) return null;
-      }
-      return { id, commit: entry.commit, dir: skill.dir, agents: agents.copy(id, skill, targets) };
+      const builtin = catalogEntry(id);
+      const accepted = store.verifySkill(id).manifest?.catalogEntry;
+      const entry = accepted?.revision > catalog.revision ? accepted : builtin;
+      return install({ entry, revision: entry.revision ?? catalog.revision, ask, store, agents: openAgents() });
     },
     removeSkill({ id }) {
       const agents = openAgents().remove(id);
@@ -173,11 +238,11 @@ export function skillOps(deps) {
         namedInTask: () => named.length > 0,
         resolve(id, kind) {
           const entry = getSkill(id, catalog);
-          const found = (from) => ({ id, from, note: entry?.note ?? '', requires: entry?.requires ?? [] });
+          const found = (from, skill = entry) => ({ id, from, note: skill?.note ?? '', requires: skill?.requires ?? [] });
           const asked = ownSkill(id, kind, named);
           if (asked) return found(asked.path);
-          const { state, reason } = entry ? inStore(store, entry) : { state: 'missing' };
-          if (state === 'ok') return found(null);
+          const { state, reason, entry: accepted } = entry ? inStore(store, entry) : { state: 'missing' };
+          if (state === 'ok') return found(null, accepted);
           if (state === 'problem') throw fail('SKILL_CHANGED', `skill ${id} cannot be used: ${reason}; the user can install it again with: foreman skills add ${id}`);
           const own = ownSkill(id, kind, all);
           if (own) return found(own.path);
@@ -191,10 +256,39 @@ export function skillOps(deps) {
   };
 }
 
-// Runs `foreman skills stack|add|remove`; returns the exit code.
+export function refreshConsent(r, stdout, ask) {
+  const yes = r.flags['--yes'];
+  const json = r.flags['--json'];
+  if (!yes && (json || !ask)) return null;
+  return async (preview) => {
+    if (!json) stdout.write(`${preview}\n`);
+    return yes || await ask('Update it? (y/N) ');
+  };
+}
+
+export function formatRefresh({ warnings, results }) {
+  const lines = [...warnings];
+  if (!results.length) lines.push('No skills installed by foreman.');
+  for (const r of results) {
+    const change = r.commit && r.commit !== r.previous ? ` (${r.previous} -> ${r.commit} from ${r.repo})` : '';
+    lines.push(`${r.id}: ${r.status}${change}${r.reason ? ': ' + r.reason : ''}`);
+    for (const a of r.agents ?? []) if (a.status !== 'copied') lines.push(`  Left alone: ${a.dir} (${a.reason ?? a.status})`);
+  }
+  if (results.some((r) => r.status === 'pending')) lines.push('Run foreman skills refresh in a terminal to review updates, or use --yes to agree in advance.');
+  return lines.join('\n');
+}
+
+export const refreshFailed = (v) => v?.results.some((r) => r.status === 'failed' || r.agents?.some((a) => a.status === 'failed'));
+
+// Runs `foreman skills stack|add|refresh|remove`; returns the exit code.
 // ask: a yes/no question on the terminal, or null when there is none.
 export async function runSkillsCommand(r, { ops, print, stdout, ui, ask }) {
   const [action, id] = r.positionals;
+  if (action === 'refresh') {
+    const res = await ops.refreshSkills({ id, ask: refreshConsent(r, stdout, ask) });
+    print(res, (v) => stdout.write(`${formatRefresh(v)}\n`));
+    return refreshFailed(res) ? 1 : 0;
+  }
   if (action === 'stack') {
     print(await ops.skillStack(), (v) => stdout.write(`${formatStack(v, ui)}\n`));
     return 0;

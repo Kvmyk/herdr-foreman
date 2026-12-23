@@ -75,6 +75,21 @@ test('a copy the user changed is kept, by a second add and by remove', (t) => {
   }
 });
 
+test('a late edit while staging a replacement survives the directory swap', (t) => {
+  const s = setup(t);
+  s.add();
+  const agents = createSkillAgents({ paths: { home: s.home }, home: s.user, fsx: {
+    ...fs,
+    renameSync(from, to) {
+      if (from === s.claude) fs.writeFileSync(path.join(from, 'SKILL.md'), 'late edit');
+      fs.renameSync(from, to);
+    },
+  } });
+  const [result] = agents.copy(ID, s.installed(), agents.plan(ID));
+  assert.equal(fs.readFileSync(path.join(s.claude, 'SKILL.md'), 'utf8'), 'late edit');
+  assert.equal(result.status, 'taken');
+});
+
 test('a skills folder linked into two agents gets one copy', (t) => {
   const s = setup(t);
   const shared = path.join(s.user, 'shared');
