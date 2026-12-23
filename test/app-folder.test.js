@@ -6,6 +6,7 @@ import path from 'node:path';
 import { makeTempDir } from './git-repo.js';
 import {
   PROMPT_HOOK, chooseFolder, sameFolder, promptFolder, folderChoices, matchingSkills, psQuote, skillMention, windowsShell, startArgv,
+  mention, bestMatches, pathEntries, completion,
 } from '../app/foreman/folder.js';
 
 const SPACES = [
@@ -26,6 +27,40 @@ test('matchingSkills filters by name without changing CLI order and caps results
   assert.deepEqual(matchingSkills(skills, 'REVIEW', 2), [skills[0], skills[2]]);
   assert.deepEqual(matchingSkills(skills, '', 1), [skills[0]]);
   assert.deepEqual(matchingSkills(skills, 'missing', 5), []);
+});
+
+test('bestMatches: exact, prefix, segment prefix, substring; ties keep the given order', () => {
+  const skills = ['preview', 'pr-review', 'reviewer', 'tools:review', 'review', 'test'].map((name) => ({ name }));
+  assert.deepEqual(bestMatches(skills, 'Review', 9, { key: (s) => s.name }).map((s) => s.name), ['review', 'reviewer', 'pr-review', 'tools:review', 'preview']);
+  assert.deepEqual(matchingSkills(skills, 'review', 2).map((s) => s.name), ['review', 'reviewer']);
+  assert.deepEqual(bestMatches(['b', 'a'], '', 1), ['b']);
+});
+
+test('bestMatches for paths: file name prefix before substring, shorter first, the typed folder left out', () => {
+  const files = pathEntries(['src/lib/load.js', 'src/a.js', 'docs/reload.md', 'load.js']);
+  const find = (q) => bestMatches(files, q, 9, { paths: true });
+  assert.deepEqual(find('load'), ['load.js', 'src/lib/load.js', 'docs/reload.md']);
+  assert.equal(find('src')[0], 'src/');
+  assert.equal(find('lib')[0], 'src/lib/');
+  assert.deepEqual(find('src/'), ['src/lib/', 'src/a.js', 'src/lib/load.js']);
+  assert.deepEqual(find('SRC\\lib\\'), ['src/lib/load.js']);
+});
+
+test('pathEntries adds every parent folder once, ending in /', () => {
+  assert.deepEqual(pathEntries(['a/b/c.js', 'a/d.js', 'e.js']), ['a/', 'a/b/', 'a/b/c.js', 'a/d.js', 'e.js']);
+});
+
+test('completion replaces the trailing @ or / word; a folder gets no space', () => {
+  const apply = (text, value) => {
+    const c = completion(text, value);
+    return c && text.slice(0, c.start) + c.insert + text.slice(c.end);
+  };
+  assert.equal(apply('see @lo', 'src/load.js'), 'see @src/load.js ');
+  assert.equal(apply('zażółć 🚀\n@s', 'src/'), 'zażółć 🚀\n@src/');
+  assert.equal(apply('use /rev', 'review'), 'use /review ');
+  assert.equal(apply('/', 'review'), '/review ');
+  assert.equal(apply('plain text', 'review'), null);
+  assert.equal(mention('a@b'), null);
 });
 
 test('chooseFolder: the origin pane\'s live folder first, then what focus said, then where the space starts', () => {
