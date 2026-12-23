@@ -18,7 +18,7 @@ const USAGE = {
   journal: 'foreman journal add <file.json> | foreman journal stats [--json]',
   knowledge: 'foreman knowledge show|refresh|stale [--json] | foreman knowledge validate <file> [--json]',
   setup: 'foreman setup [--json] [--quiet]',
-  doctor: 'foreman doctor [--json]',
+  doctor: 'foreman doctor [--clear-start-failure <kind>] [--json]',
   config: 'foreman config [--json]',
   new: 'foreman new',
   launcher: 'foreman launcher [--ensure] [--json], or foreman launcher on|off [--json]',

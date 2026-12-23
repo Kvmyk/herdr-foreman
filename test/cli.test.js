@@ -82,6 +82,18 @@ test('setup returns 1 while something is missing; doctor is the same', async () 
   assert.match(h.out(), /Fix the lines marked/);
 });
 
+test('doctor --clear-start-failure clears one kind and runs no checks', async () => {
+  const cleared = [];
+  const h = harness({
+    setup: async () => { throw new Error('must not run'); },
+    clearStartFailure: (kind) => { cleared.push(kind); return { kind, cleared: true }; },
+  });
+  assert.equal(await main(['doctor', '--clear-start-failure', 'codex'], h.deps), 0);
+  assert.deepEqual(cleared, ['codex']);
+  assert.match(h.out(), /failed start of codex is forgotten/);
+  assert.equal(await main(['doctor', '--clear-start-failure'], h.deps), 2);
+});
+
 test('quiet setup (install and startup hooks) never fails', async () => {
   const h = harness({ setup: async () => { throw new Error('boom'); } });
   assert.equal(await main(['setup', '--quiet'], h.deps), 0);

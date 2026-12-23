@@ -3,7 +3,7 @@
 import { BACKENDS, checkBackend, detectBackend, callerPane, createBackend, findTool, installed } from './backend.js';
 import { createGit } from './git.js';
 import { loadConfig, setConfigKey } from './config.js';
-import { inventory, saveAgents } from './inventory/index.js';
+import { inventory, saveAgents, agentVersion } from './inventory/index.js';
 import { loadKnowledge, builtinKnowledge, describeKnowledge, validateKnowledge } from './knowledge.js';
 import { buildBrief, briefSkills } from './brief.js';
 import { waitForWorkers } from './wait.js';
@@ -13,7 +13,7 @@ import { loadRun, listRuns, needRun as findRun } from './runs.js';
 import { workerStatus, mergeWorkers, land, cleanup, findLeftovers } from './collect.js';
 import { startForeman } from './start.js';
 import { runSetup, formatSetup, shellHookState, setShellHook, formatShellHook } from './setup.js';
-import { recentStartFailures } from './startfail.js';
+import { recentStartFailures, clearStartFailure } from './startfail.js';
 import { fail } from './errors.js';
 import { createUi } from './ui.js';
 import * as fmt from './format.js';
@@ -123,6 +123,7 @@ For you:
   agents                               agents installed here: signed in? which models?
   setup                                check herdr, git and your agents, add the herdr shortcut
   doctor                               the same checks as setup
+  doctor --clear-start-failure <kind>  forget that an agent failed to start, so the leader can use it again
   config                               the settings in use, with defaults, and where foreman keeps its files
   skills [--cwd <dir>]                 skills and agent commands of the project and your own; point at
                                        one in a task with /name
@@ -176,7 +177,7 @@ const COMMANDS = {
   config: { flags: { '--json': false }, positionals: (p) => p.length === 0 },
   help: { flags: {}, positionals: (p) => p.length === 0 || (p.length === 1 && p[0] === 'leader') },
   setup: { flags: { '--json': false, '--quiet': false, '--postinstall': false }, positionals: (p) => p.length === 0 },
-  doctor: { flags: { '--json': false }, positionals: (p) => p.length === 0 },
+  doctor: { flags: { '--json': false, '--clear-start-failure': true }, positionals: (p) => p.length === 0 },
   // No words after them, so "new login page" and "launcher is slow" are still tasks.
   new: { flags: {}, positionals: (p) => p.length === 0 },
   launcher: { flags: { '--ensure': false, '--json': false }, positionals: (p) => p.length === 0 || (p.length === 1 && ['on', 'off'].includes(p[0])) },
@@ -326,6 +327,7 @@ function defaultOps(deps) {
       }
     },
     setup: (opts) => runSetup(setupDeps(), opts),
+    clearStartFailure: (kind) => clearStartFailure(kind, deps),
     // No answer: what the profiles hold now; true or false: add or remove the block.
     shellHook: (on) => (on === undefined ? shellHookState(setupDeps()) : setShellHook(setupDeps(), on)),
     autoSetupOff: () => Boolean(deps.env?.FOREMAN_NO_SETUP) || config().autoSetup === false,
@@ -386,7 +388,9 @@ function defaultOps(deps) {
         config: cfg,
         warnings,
         repoDirty,
-        startFailures: recentStartFailures({ paths: deps.paths, readFile: deps.readFile, now: deps.now }),
+        startFailures: await recentStartFailures({
+          paths: deps.paths, readFile: deps.readFile, now: deps.now, versionOf: (kind) => agentVersion(deps.run, kind, { timeoutMs: 4000 }),
+        }),
         now: deps.now(),
       });
     },
@@ -669,6 +673,13 @@ export async function main(argv, deps) {
       }
       case 'setup':
       case 'doctor': {
+        const clearKind = r.flags['--clear-start-failure'];
+        if (clearKind !== undefined) {
+          print(await ops.clearStartFailure(clearKind), (v) => stdout.write(v.cleared
+            ? `The failed start of ${v.kind} is forgotten; the leader can use it again.\n`
+            : `No failed start of ${v.kind} is recorded.\n`));
+          return 0;
+        }
         const quiet = Boolean(r.flags['--quiet'] || r.flags['--postinstall']);
         let res;
         try {

@@ -1,7 +1,7 @@
 // Which agents can work right now: installed, signed in, with which models.
 import { HERDR_KINDS, PROBES } from './kinds.js';
 
-async function version(run, kind, options) {
+export async function agentVersion(run, kind, options) {
   try {
     const res = await run(kind, ['--version'], options);
     if (res.timedOut) return null;
@@ -50,7 +50,7 @@ export async function inventory({ run, which, env, readJson, exists, home, kinds
           .then((result) => options.signal.aborted ? unknown('probe timed out') : result)
           .catch((err) => unknown(options.signal.aborted ? 'probe timed out' : err.message))
         : unknown('no probe for this kind yet');
-      const [ver, result] = await Promise.all([versions ? version(run, kind, options) : null, probe]);
+      const [ver, result] = await Promise.all([versions ? agentVersion(run, kind, options) : null, probe]);
       // A remembered default (last used model) can disappear, e.g. when a provider's login expires.
       if (spec?.listsModels && result.defaultModel && result.models.length && !result.models.some((m) => m.id === result.defaultModel)) {
         result.reason = `last used model "${result.defaultModel}" is not available now (provider signed out?)`;
