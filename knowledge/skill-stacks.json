@@ -41,7 +41,7 @@
     {
       "id": "frontend-design",
       "repo": "anthropics/skills",
-      "commit": "719bc4d770751e89b8937629f8a2f87bcdef070",
+      "commit": "719bc4d770751e89b8937629f83a2f87bcdef070",
       "path": "skills/frontend-design",
       "tree": "d79e2a5bb4df4a386c2adcdd9ab8709bba28c3f6",
       "license": "Apache-2.0",
@@ -53,7 +53,7 @@
     {
       "id": "webapp-testing",
       "repo": "anthropics/skills",
-      "commit": "719bc4d770751e89b8937629f8a2f87bcdef070",
+      "commit": "719bc4d770751e89b8937629f83a2f87bcdef070",
       "path": "skills/webapp-testing",
       "tree": "5ffb7dc66b9fd4c25c3e400a4c00da99a349b714",
       "license": "Apache-2.0",

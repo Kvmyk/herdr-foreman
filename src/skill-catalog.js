@@ -20,8 +20,6 @@ export const SKILL_CATEGORIES = Object.freeze([
 
 const MAX_DESCRIPTION = 120;
 const SHA1_HEX = /^[0-9a-f]{40}$/;
-// anthropics/skills commit in the starting table is 39 hex chars verbatim.
-const COMMIT_HEX = /^[0-9a-f]{39,40}$/;
 const SKILL_ID = /^[a-z0-9][a-z0-9-]*$/;
 const REPO_SLUG = /^[^/\s]+\/[^/\s]+$/;
 const SKIP_DIRS = new Set([
@@ -83,7 +81,7 @@ export function validateCatalog(catalog) {
     else skillById.set(s.id, s);
 
     if (typeof s.repo !== 'string' || !REPO_SLUG.test(s.repo)) errors.push(`${where}: repo must be owner/name`);
-    if (typeof s.commit !== 'string' || !COMMIT_HEX.test(s.commit)) errors.push(`${where}: commit must be a 40-char sha1 hex string`);
+    if (typeof s.commit !== 'string' || !SHA1_HEX.test(s.commit)) errors.push(`${where}: commit must be a 40-char sha1 hex string`);
     if (!isSafeRelPath(s.path)) errors.push(`${where}: path must be a safe relative path`);
     if (typeof s.tree !== 'string' || !SHA1_HEX.test(s.tree)) errors.push(`${where}: tree must be a 40-char sha1 hex string`);
     if (typeof s.license !== 'string' || !s.license.trim()) errors.push(`${where}: license is missing`);

@@ -50,8 +50,8 @@ test('builtin knowledge/skill-stacks.json loads, passes validation, and matches 
     'systematic-debugging': ['522986dabe61efd8bee711a6ffe30df679cf6195', '3b1676fa82dd5df1bf484191646c6a80274ff1be'],
     'test-driven-development': ['522986dabe61efd8bee711a6ffe30df679cf6195', '847144cf0824095922c0d4875648b9fa74877e1a'],
     'karpathy-guidelines': ['2c606141936f1eeef17fa3043a72095b4765b9c2', 'e119339197d600aa39a24fd7a95c946800c9c949'],
-    'frontend-design': ['719bc4d770751e89b8937629f8a2f87bcdef070', 'd79e2a5bb4df4a386c2adcdd9ab8709bba28c3f6'],
-    'webapp-testing': ['719bc4d770751e89b8937629f8a2f87bcdef070', '5ffb7dc66b9fd4c25c3e400a4c00da99a349b714'],
+    'frontend-design': ['719bc4d770751e89b8937629f83a2f87bcdef070', 'd79e2a5bb4df4a386c2adcdd9ab8709bba28c3f6'],
+    'webapp-testing': ['719bc4d770751e89b8937629f83a2f87bcdef070', '5ffb7dc66b9fd4c25c3e400a4c00da99a349b714'],
     'vercel-react-best-practices': ['18e8440f8e9eebe072fe1617bf19af957e942a97', 'a77b7afc12ff3069c9742c7e821e03657c1ebd39'],
     'web-design-guidelines': ['18e8440f8e9eebe072fe1617bf19af957e942a97', '8ff770c9b25b9fdb5a97503fc98d86b723813031'],
     'supabase-postgres-best-practices': ['c9be0e931b7930f7d02126d04774d904c381e7d7', '27bde25111c4cd5e6f803fc9db5fbffe27bb26cf'],
@@ -70,6 +70,14 @@ test('builtin knowledge/skill-stacks.json loads, passes validation, and matches 
   assert.match(getSkill('frontend-design').note, /brief.*report/);
   assert.equal(getSkill('nonexistent'), null);
   assert.equal(getStack('react').extends, 'web-ui');
+});
+
+test('every commit and tree hash in the builtin catalog is 40 lowercase hex chars', () => {
+  const catalog = loadCatalog();
+  for (const s of catalog.skills) {
+    assert.match(s.commit, /^[0-9a-f]{40}$/, `${s.id} commit`);
+    assert.match(s.tree, /^[0-9a-f]{40}$/, `${s.id} tree`);
+  }
 });
 
 test('loadCatalog rejects invalid JSON or malformed entries with readable errors', () => {
