@@ -79,7 +79,7 @@ export function parseVals(html, page) {
 
 export default {
   id: 'vals',
-  url: BASE,
+  url: BASE.slice(0, -1),
   title: 'Vals AI benchmarks',
   kind: 'html',
   licence: 'no licence found; facts only; checked 2026-11-19',
