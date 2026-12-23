@@ -1,0 +1,247 @@
+{
+  "version": 1,
+  "categories": ["analysis", "security-audit", "testing", "bugfix", "feature", "refactor", "test-writing", "docs"],
+  "skills": [
+    {
+      "id": "systematic-debugging",
+      "repo": "obra/superpowers",
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+      "path": "skills/systematic-debugging",
+      "tree": "3b1676fa82dd5df1bf484191646c6a80274ff1be",
+      "license": "MIT",
+      "categories": ["bugfix"],
+      "description": "Root-cause debugging workflow before proposing fixes; reproduce, trace, and verify hypotheses.",
+      "requires": [],
+      "note": "Do not ask the user; write doubts into the report and skip missing Superpowers skills."
+    },
+    {
+      "id": "test-driven-development",
+      "repo": "obra/superpowers",
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+      "path": "skills/test-driven-development",
+      "tree": "847144cf0824095922c0d4875648b9fa74877e1a",
+      "license": "MIT",
+      "categories": ["feature", "test-writing"],
+      "description": "Write a failing test first, verify it fails, then implement minimal code to pass (red-green-refactor).",
+      "requires": [],
+      "note": "Do not ask the user; write doubts into the report and skip missing Superpowers skills."
+    },
+    {
+      "id": "karpathy-guidelines",
+      "repo": "forrestchang/andrej-karpathy-skills",
+      "commit": "2c606141936f1eeef17fa3043a72095b4765b9c2",
+      "path": "skills/karpathy-guidelines",
+      "tree": "e119339197d600aa39a24fd7a95c946800c9c949",
+      "license": "MIT",
+      "categories": ["refactor"],
+      "description": "Think before coding, keep changes minimal and surgical, surface assumptions, and verify goal completion.",
+      "requires": [],
+      "note": ""
+    },
+    {
+      "id": "frontend-design",
+      "repo": "anthropics/skills",
+      "commit": "719bc4d770751e89b8937629f8a2f87bcdef070",
+      "path": "skills/frontend-design",
+      "tree": "d79e2a5bb4df4a386c2adcdd9ab8709bba28c3f6",
+      "license": "Apache-2.0",
+      "categories": ["feature"],
+      "description": "Design and build distinctive, production-grade web interfaces with intentional typography, color, and layout.",
+      "requires": [],
+      "note": "Adopt assumptions from the brief and list them in the report."
+    },
+    {
+      "id": "webapp-testing",
+      "repo": "anthropics/skills",
+      "commit": "719bc4d770751e89b8937629f8a2f87bcdef070",
+      "path": "skills/webapp-testing",
+      "tree": "5ffb7dc66b9fd4c25c3e400a4c00da99a349b714",
+      "license": "Apache-2.0",
+      "categories": ["testing"],
+      "description": "Test local web applications with Playwright scripts, server lifecycle helpers, and browser inspection.",
+      "requires": ["Python", "Playwright"],
+      "note": ""
+    },
+    {
+      "id": "vercel-react-best-practices",
+      "repo": "vercel-labs/agent-skills",
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "path": "skills/react-best-practices",
+      "tree": "a77b7afc12ff3069c9742c7e821e03657c1ebd39",
+      "license": "MIT",
+      "categories": ["feature", "refactor"],
+      "description": "React and Next.js performance guidelines covering waterfalls, bundle size, rendering, and server patterns.",
+      "requires": [],
+      "note": ""
+    },
+    {
+      "id": "web-design-guidelines",
+      "repo": "vercel-labs/agent-skills",
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "path": "skills/web-design-guidelines",
+      "tree": "8ff770c9b25b9fdb5a97503fc98d86b723813031",
+      "license": "MIT",
+      "categories": ["analysis"],
+      "description": "Audit web UI code against accessibility, UX, and interface design guidelines.",
+      "requires": [],
+      "note": ""
+    },
+    {
+      "id": "supabase-postgres-best-practices",
+      "repo": "supabase/agent-skills",
+      "commit": "c9be0e931b7930f7d02126d04774d904c381e7d7",
+      "path": "skills/supabase-postgres-best-practices",
+      "tree": "27bde25111c4cd5e6f803fc9db5fbffe27bb26cf",
+      "license": "MIT",
+      "categories": ["feature", "refactor"],
+      "description": "Postgres and Supabase optimization rules for queries, indexes, schemas, RLS security, and concurrency.",
+      "requires": [],
+      "note": ""
+    },
+    {
+      "id": "sharp-edges",
+      "repo": "trailofbits/skills",
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "path": "plugins/sharp-edges/skills/sharp-edges",
+      "tree": "20a6ad897a443d62c82c3a3e13e6185612fdfbf0",
+      "license": "CC-BY-SA-4.0",
+      "categories": ["security-audit"],
+      "description": "Identify error-prone APIs, footguns, and insecure configuration defaults in security audits.",
+      "requires": [],
+      "note": ""
+    }
+  ],
+  "stacks": [
+    {
+      "id": "generic",
+      "label": "Generic",
+      "extends": null,
+      "detect": {
+        "fallback": true
+      },
+      "categories": {
+        "bugfix": ["systematic-debugging"],
+        "feature": ["test-driven-development"],
+        "test-writing": ["test-driven-development"],
+        "refactor": ["karpathy-guidelines"],
+        "security-audit": ["sharp-edges"]
+      }
+    },
+    {
+      "id": "web-ui",
+      "label": "Web UI",
+      "extends": "generic",
+      "detect": {
+        "npm": [
+          "vue",
+          "nuxt",
+          "svelte",
+          "@sveltejs/kit",
+          "astro",
+          "@angular/core",
+          "solid-js",
+          "qwik",
+          "@builder.io/qwik",
+          "preact",
+          "lit",
+          "alpinejs",
+          "htmx.org",
+          "vite",
+          "webpack",
+          "parcel",
+          "tailwindcss",
+          "@tailwindcss/vite",
+          "@tailwindcss/postcss",
+          "postcss",
+          "sass",
+          "playwright",
+          "@playwright/test",
+          "cypress",
+          "@testing-library/dom",
+          "@testing-library/react",
+          "storybook",
+          "@storybook/react"
+        ],
+        "pypi": [
+          "playwright",
+          "selenium",
+          "streamlit",
+          "gradio",
+          "nicegui",
+          "dash",
+          "bokeh"
+        ]
+      },
+      "categories": {
+        "feature": ["frontend-design"],
+        "testing": ["webapp-testing"],
+        "analysis": ["web-design-guidelines"]
+      }
+    },
+    {
+      "id": "react",
+      "label": "React",
+      "extends": "web-ui",
+      "detect": {
+        "npm": [
+          "react",
+          "react-dom",
+          "next",
+          "gatsby",
+          "@remix-run/react",
+          "react-router",
+          "react-router-dom",
+          "react-native",
+          "expo",
+          "@vitejs/plugin-react",
+          "@vitejs/plugin-react-swc"
+        ],
+        "pypi": []
+      },
+      "categories": {
+        "feature": ["vercel-react-best-practices"],
+        "refactor": ["vercel-react-best-practices"]
+      }
+    },
+    {
+      "id": "postgres",
+      "label": "PostgreSQL",
+      "extends": "generic",
+      "detect": {
+        "npm": [
+          "pg",
+          "postgres",
+          "pg-promise",
+          "pg-pool",
+          "slonik",
+          "@neondatabase/serverless",
+          "@vercel/postgres",
+          "@mikro-orm/postgresql",
+          "@supabase/supabase-js",
+          "@supabase/ssr",
+          "supabase"
+        ],
+        "pypi": [
+          "psycopg",
+          "psycopg2",
+          "psycopg2-binary",
+          "psycopg3",
+          "asyncpg",
+          "pg8000",
+          "aiopg",
+          "supabase",
+          "postgrest"
+        ],
+        "dirs": ["supabase"],
+        "dirFiles": ["supabase/config.toml"],
+        "extensions": [".sql"],
+        "sqlFiles": ["schema.sql", "init.sql", "db/schema.sql", "sql/schema.sql"],
+        "prismaProviders": ["postgresql", "postgres"]
+      },
+      "categories": {
+        "feature": ["supabase-postgres-best-practices"],
+        "refactor": ["supabase-postgres-best-practices"]
+      }
+    }
+  ]
+}
