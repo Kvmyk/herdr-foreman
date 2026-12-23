@@ -26,29 +26,29 @@ const TMP = '.tmp-';
 const STALE_MS = 60 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 120000;
 const LOCAL_SKIP = new Set(['.git', 'node_modules']);
-// Variables that would point git at another repository or change its settings.
-const GIT_LOCAL_ENV = new Set([
-  'GIT_DIR', 'GIT_WORK_TREE', 'GIT_IMPLICIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE', 'GIT_PREFIX', 'GIT_NAMESPACE',
-  'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_SHALLOW_FILE', 'GIT_GRAFT_FILE', 'GIT_REPLACE_REF_BASE',
-  'GIT_NO_REPLACE_OBJECTS', 'GIT_CONFIG', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_COUNT', 'GIT_DEFAULT_HASH', 'GIT_TEMPLATE_DIR',
-]);
+// Git reads many GIT_ variables that redirect it or name a program to run, so
+// only these pass: certificates and proxies, which some networks cannot do without.
+const GIT_KEEP_ENV = new Set(['GIT_SSL_CAINFO', 'GIT_SSL_CAPATH', 'GIT_PROXY_SSL_CAINFO', 'GIT_HTTP_PROXY_AUTHMETHOD', 'GIT_CONFIG_NOSYSTEM']);
+const dropEnv = (key) => key === 'SSH_ASKPASS' || (key.startsWith('GIT_') && !GIT_KEEP_ENV.has(key));
 
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 const blobOid = (data) => createHash('sha1').update(`blob ${data.length}\0`).update(data).digest('hex');
 
 // Catalog entries name a GitHub repository as owner/name.
 export function githubUrl(repo) {
-  if (!/^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.{1,2}$)[A-Za-z0-9_.-]+$/.test(String(repo ?? ''))) throw fail('BAD_SKILL', `not a GitHub owner/name: ${repo}`);
-  return `https://github.com/${repo}.git`;
+  const name = String(repo ?? '');
+  if (!/^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.{1,2}$)[A-Za-z0-9_.-]+$/.test(name)) throw fail('BAD_SKILL', `not a GitHub owner/name: ${name}`);
+  return `https://github.com/${name}.git`;
 }
 
 // Why a file or folder name is refused, or null. The rules are the strictest
 // of the three systems, applied everywhere: a name that is plain text on
-// Linux can leave the folder or open a device on Windows.
+// Linux can leave the folder or open a device on Windows, and macOS ignores
+// some invisible characters (\p{Cf}), so they could hide a .git.
 function badSegment(name) {
   if (!name || name === '.' || name === '..') return 'leaves the skill folder';
   if (/^(?:\.git|git~\d+)$/i.test(name)) return 'is a git folder';
-  if (/[\\:*?"<>|\u0000-\u001f\u007f�]/.test(name) || /[. ]$/.test(name)) return 'has a character that is not allowed';
+  if (/[\\:*?"<>|\u0000-\u001f\u007f\ufffd]/.test(name) || /\p{Cf}/u.test(name) || /[. ]$/.test(name)) return 'has a character that is not allowed';
   if (/^(?:con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9¹²³]) *(?:\.|$)/i.test(name)) return 'is a reserved name on Windows';
   return null;
 }
@@ -106,6 +106,7 @@ function parseTree(out, id) {
     if (mode === '120000') throw fail('BAD_SKILL', `${id}: ${rel} is a symbolic link`);
     if (mode === '160000') throw fail('BAD_SKILL', `${id}: ${rel} is a submodule`);
     if (type !== 'blob' || !MODES.has(mode)) throw fail('BAD_SKILL', `${id}: ${rel} is not a plain file`);
+    if (!/^\d+$/.test(size) || !Number.isSafeInteger(Number(size))) throw fail('BAD_SKILL', `${id}: ${rel} has no size`);
     checkRelative(rel, id);
     files.push({ path: rel, mode, oid, size: Number(size) });
     bytes += Number(size);
@@ -119,7 +120,7 @@ function parseTree(out, id) {
 // paths: from config.js (only home is used). The rest is for tests: repoUrl
 // maps an entry's repo to what git fetches, allowProtocol is git's list of
 // transports, fsx stands in for node:fs.
-export function createSkillStore({ paths, run = realRun, repoUrl = githubUrl, allowProtocol = 'https:ssh', env = process.env, fsx = nodeFs, now = Date.now }) {
+export function createSkillStore({ paths, run = realRun, repoUrl = githubUrl, allowProtocol = 'https', env = process.env, fsx = nodeFs, now = Date.now }) {
   const root = path.resolve(paths.home, 'skills');
 
   const lstat = (file) => fsx.lstatSync(file, { throwIfNoEntry: false });
@@ -151,7 +152,8 @@ export function createSkillStore({ paths, run = realRun, repoUrl = githubUrl, al
     try {
       rename(from, to);
     } catch (err) {
-      if (had) rename(old, to);
+      // Something else may be there by now; the first error is the one that matters.
+      try { if (had) rename(old, to); } catch { /* the caller's cleanup removes it */ }
       throw err;
     }
   }
@@ -162,16 +164,18 @@ export function createSkillStore({ paths, run = realRun, repoUrl = githubUrl, al
     fsx.writeFileSync(file, data, { flag: 'wx', mode: executable ? 0o755 : 0o644 });
   }
 
-  // Every file below dir as [{ path, file, size, executable }]. Throws on a link or anything
-  // else that is not a plain file or folder.
-  function walk(dir, { id, limits = null, skip = new Set() }) {
+  // Every file below dir as [{ path, file, size, ino, executable }]. Throws on a link or anything
+  // else that is not a plain file or folder. local: a user's skill, with its own limits, folders
+  // to leave out, and names nobody checked yet.
+  function walk(dir, { id, local = false }) {
     const files = [];
     let bytes = 0;
     const visit = (folder, prefix) => {
       for (const name of fsx.readdirSync(folder)) {
-        if (skip.has(name)) continue;
+        if (local && LOCAL_SKIP.has(name.toLowerCase())) continue;
         const rel = prefix + name;
         const file = path.join(folder, name);
+        if (local) checkRelative(rel, id);
         const stat = fsx.lstatSync(file);
         if (stat.isSymbolicLink()) throw fail('BAD_SKILL', `${id}: ${rel} is a symbolic link`);
         if (stat.isDirectory()) {
@@ -179,31 +183,79 @@ export function createSkillStore({ paths, run = realRun, repoUrl = githubUrl, al
           continue;
         }
         if (!stat.isFile()) throw fail('BAD_SKILL', `${id}: ${rel} is not a plain file`);
-        files.push({ path: rel, file, size: stat.size, executable: (stat.mode & 0o111) !== 0 });
+        files.push({ path: rel, file, size: stat.size, ino: stat.ino, executable: (stat.mode & 0o111) !== 0 });
         bytes += stat.size;
-        if (limits) checkLimits(files.length, bytes, limits, id);
+        if (local) checkLimits(files.length, bytes, LOCAL_LIMITS, id);
       }
     };
     visit(dir, '');
+    if (local) checkCollisions(files, id);
     return files;
   }
 
+  // The contents of files found by walk, with the byte limit applied to what is
+  // read: a file can grow, or be swapped for a link, after walk looked at it.
+  // The open file must be the one walk saw, which also catches a swapped parent
+  // folder and systems without O_NOFOLLOW (Windows).
+  function readFiles(files, id) {
+    const { O_RDONLY, O_NOFOLLOW = 0, O_NONBLOCK = 0 } = fsx.constants;
+    let total = 0;
+    return files.map((f) => {
+      const changed = () => fail('BAD_SKILL', `${id}: ${f.path} changed while it was read`);
+      let fd;
+      try {
+        fd = fsx.openSync(f.file, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+      } catch (err) {
+        throw err.code === 'ELOOP' || err.code === 'ENOENT' ? changed() : err;
+      }
+      try {
+        const stat = fsx.fstatSync(fd);
+        if (!stat.isFile() || stat.ino !== f.ino) throw changed();
+        const chunks = [];
+        for (;;) {
+          const chunk = Buffer.allocUnsafe(64 * 1024);
+          const n = fsx.readSync(fd, chunk, 0, chunk.length, null);
+          if (!n) break;
+          total += n;
+          checkLimits(files.length, total, LOCAL_LIMITS, id);
+          chunks.push(chunk.subarray(0, n));
+        }
+        return { path: f.path, data: Buffer.concat(chunks), executable: f.executable };
+      } finally {
+        fsx.closeSync(fd);
+      }
+    });
+  }
+
+  // A folder of the store itself, not a link to one somewhere else.
+  const isFolder = (dir) => Boolean(lstat(dir)?.isDirectory());
+
   function readManifest(id, commit) {
+    const version = path.join(root, id, commit);
+    const file = path.join(version, 'manifest.json');
+    if (!isFolder(path.join(root, id)) || !isFolder(version) || !lstat(file)?.isFile()) return null;
     let manifest;
     try {
-      manifest = JSON.parse(fsx.readFileSync(path.join(root, id, commit, 'manifest.json'), 'utf8'));
+      manifest = JSON.parse(fsx.readFileSync(file, 'utf8'));
     } catch {
       return null;
     }
     const valid = manifest?.id === id && manifest.commit === commit && OID.test(String(manifest.tree))
       && Array.isArray(manifest.files) && manifest.files.some((f) => f?.path === 'SKILL.md')
       && manifest.files.every((f) => typeof f?.path === 'string' && !f.path.split('/').some(badSegment)
-        && Number.isInteger(f.size) && SHA256.test(String(f.sha256)) && MODES.has(f.mode));
-    return valid ? manifest : null;
+        && Number.isSafeInteger(f.size) && f.size >= 0 && SHA256.test(String(f.sha256)) && MODES.has(f.mode));
+    if (!valid) return null;
+    try {
+      checkCollisions(manifest.files, id);
+    } catch {
+      return null;
+    }
+    return manifest;
   }
 
   // The commits on disk for an id, the last installed first. Normally there is one.
   function versions(id) {
+    if (!isFolder(path.join(root, id))) return [];
     let names;
     try {
       names = fsx.readdirSync(path.join(root, id));
@@ -216,12 +268,15 @@ export function createSkillStore({ paths, run = realRun, repoUrl = githubUrl, al
 
   function verifyVersion(id, commit, tree = null) {
     const bad = (reason) => ({ ok: false, reason, dir: null, manifest: null });
+    for (const dir of [path.join(root, id), path.join(root, id, commit)]) {
+      if (lstat(dir) && !isFolder(dir)) return bad(`${dir} is a link or a file, not a folder`);
+    }
     const manifest = readManifest(id, commit);
     if (!manifest) return bad('its manifest is missing or damaged');
     if (tree && manifest.tree !== tree) return bad('it is not the version in the catalog');
     const dir = path.join(root, id, commit, 'files');
     try {
-      if (!lstat(dir)?.isDirectory()) return bad('its files are missing');
+      if (!isFolder(dir)) return bad('its files are missing');
       const want = new Map(manifest.files.map((f) => [f.path, f]));
       for (const f of walk(dir, { id })) {
         const known = want.get(f.path);
@@ -241,6 +296,8 @@ export function createSkillStore({ paths, run = realRun, repoUrl = githubUrl, al
   function verifySkill(id, { commit = null, tree = null } = {}) {
     checkId(id);
     const found = versions(id);
+    const linked = lstat(path.join(root, id)) && !isFolder(path.join(root, id));
+    if (linked) return { ok: false, reason: 'its folder in the store is a link or a file', dir: null, manifest: null };
     if (!found.length) return { ok: false, reason: 'it is not installed', dir: null, manifest: null };
     if (commit && !found.includes(commit)) return { ok: false, reason: 'another version of it is installed', dir: null, manifest: null };
     return verifyVersion(id, commit ?? found[0], tree);
@@ -285,13 +342,21 @@ export function createSkillStore({ paths, run = realRun, repoUrl = githubUrl, al
   }
 
   function gitIn(dir) {
-    const gitEnv = Object.fromEntries(Object.entries(env).filter(([key]) => !GIT_LOCAL_ENV.has(key.toUpperCase())));
-    Object.assign(gitEnv, { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', GIT_ALLOW_PROTOCOL: allowProtocol });
+    const gitEnv = Object.fromEntries(Object.entries(env).filter(([key]) => !dropEnv(key.toUpperCase())));
+    Object.assign(gitEnv, { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', GIT_ALLOW_PROTOCOL: allowProtocol, GIT_NO_REPLACE_OBJECTS: '1' });
+    // The user's and the system's git config are still read: without their http.proxy and
+    // http.sslCAInfo a fetch fails on some networks (and with Git for Windows). The settings in
+    // them that name a program are emptied here; ssh and git:// are not allowed at all.
     const base = [
       '-C', dir,
       '-c', 'core.autocrlf=false',
       '-c', `core.hooksPath=${path.join(dir, 'no-hooks').replace(/\\/g, '/')}`,
       '-c', 'core.fsmonitor=false',
+      '-c', 'core.sshCommand=',
+      '-c', 'core.gitProxy=',
+      '-c', 'core.askPass=',
+      '-c', 'credential.helper=',
+      '-c', 'fetch.fsckObjects=true',
       '-c', 'init.defaultObjectFormat=sha1',
       '-c', 'protocol.version=2',
       // Background maintenance would run on, and hold files in a folder about to be removed.
@@ -348,6 +413,7 @@ export function createSkillStore({ paths, run = realRun, repoUrl = githubUrl, al
     const dest = path.join(home, commit);
     const present = verifyVersion(id, commit, tree);
     if (present.ok) return present;
+    if (lstat(home) && !isFolder(home)) throw fail('BAD_SKILL', `${home} is a link or a file, not a folder; remove it first`);
 
     fsx.mkdirSync(root, { recursive: true });
     removeStale();
@@ -361,8 +427,10 @@ export function createSkillStore({ paths, run = realRun, repoUrl = githubUrl, al
       await git.text(['fetch', '--quiet', '--depth', '1', '--no-tags', '--no-recurse-submodules', '--', url, commit]);
       const found = (await git.text(['rev-parse', '--verify', `${commit}:${entry.path}`])).trim();
       if (found !== tree) throw fail('BAD_SKILL', `${id}: the content is not what the catalog lists (tree ${found}, expected ${tree})`);
+      if ((await git.text(['cat-file', '-t', tree])).trim() !== 'tree') throw fail('BAD_SKILL', `${id}: ${entry.path} is not a folder`);
       const files = parseTree(await git.text(['ls-tree', '-r', '-l', '-z', '--full-tree', tree]), id);
       const contents = await git.blobs(files.map((f) => f.oid), files.reduce((sum, f) => sum + f.size, 0));
+      checkLimits(contents.length, contents.reduce((sum, data) => sum + data.length, 0), INSTALL_LIMITS, id);
 
       const ready = path.join(tmp, 'ready');
       files.forEach((f, i) => writeNew(path.join(ready, 'files'), f.path, contents[i], f.mode === '100755'));
@@ -392,10 +460,9 @@ export function createSkillStore({ paths, run = realRun, repoUrl = githubUrl, al
     return installed;
   }
 
-  // Where a path inside the store points: { id, commit }, or null for a path elsewhere.
-  function inStore(from) {
-    if (!lstat(root)) return null;
-    const rel = path.relative(realpath(root), from);
+  // Where a path below base (the store) points: { id, commit }, or null for a path elsewhere.
+  function inStore(base, from) {
+    const rel = path.relative(base, from);
     if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return null;
     const [id, commit, files, ...rest] = rel.split(path.sep);
     if (!ID.test(id) || !OID.test(commit ?? '') || (files ?? 'files') !== 'files' || rest.length) throw fail('BAD_SKILL', `${from} is not an installed skill`);
@@ -420,13 +487,15 @@ export function createSkillStore({ paths, run = realRun, repoUrl = githubUrl, al
     const isFile = fsx.statSync(from).isFile();
     if (isFile && path.basename(from) !== 'SKILL.md') {
       if (!/\.md$/i.test(from)) throw fail('BAD_SKILL', `${id}: ${from} is not a skill`);
-      checkLimits(1, fsx.statSync(from).size, LOCAL_LIMITS, id);
-      return [{ path: 'SKILL.md', data: fsx.readFileSync(from), executable: false }];
+      const file = realpath(from);
+      const { size, ino } = fsx.lstatSync(file);
+      checkLimits(1, size, LOCAL_LIMITS, id);
+      return readFiles([{ path: 'SKILL.md', file, ino, executable: false }], id);
     }
     // The folder itself may be a link: some installers link one copy into every agent's folder.
     const dir = realpath(isFile ? path.dirname(from) : from);
     if (!fsx.existsSync(path.join(dir, 'SKILL.md'))) throw fail('BAD_SKILL', `${id}: no SKILL.md in ${from}`);
-    return walk(dir, { id, limits: LOCAL_LIMITS, skip: LOCAL_SKIP }).map((f) => ({ path: f.path, data: fsx.readFileSync(f.file), executable: f.executable }));
+    return readFiles(walk(dir, { id, local: true }), id);
   }
 
   // Copy a skill to <worktree>/.foreman/skills/<id>/, replacing an earlier
@@ -439,24 +508,42 @@ export function createSkillStore({ paths, run = realRun, repoUrl = githubUrl, al
     if (from) {
       if (!fsx.existsSync(from)) throw fail('BAD_SKILL', `${id}: ${from} does not exist`);
       const source = path.resolve(from);
-      const stored = inStore(realpath(path.basename(source) === 'SKILL.md' ? path.dirname(source) : source));
+      const at = path.basename(source) === 'SKILL.md' ? path.dirname(source) : source;
+      // By name first: a link inside the store must not pass for a skill of the user's.
+      const stored = inStore(root, at) ?? (lstat(root) ? inStore(realpath(root), realpath(at)) : null);
       files = stored ? readInstalled(stored.id, stored.commit) : readLocal(source, id);
     } else {
       files = readInstalled(id, null);
     }
 
-    if (!lstat(worktree)) throw fail('BAD_SKILL', `worktree ${worktree} does not exist`);
-    // A repository can track .foreman as a link; following it would write outside the worktree.
+    if (!isFolder(worktree)) throw fail('BAD_SKILL', `worktree ${worktree} is not a folder`);
     const parent = path.join(worktree, '.foreman', 'skills');
     const dir = path.join(parent, name);
-    for (const place of [path.dirname(parent), parent, dir]) {
-      const stat = lstat(place);
-      if (stat && !stat.isDirectory()) throw fail('BAD_SKILL', `${place} is a link or a file, not a folder; the skill was not copied`);
-    }
     const tmp = path.join(parent, TMP + randomUUID());
+    // A repository can track .foreman as a link; following it would write outside the worktree.
+    const checkPlaces = () => {
+      for (const place of [path.dirname(parent), parent, dir]) {
+        if (lstat(place) && !isFolder(place)) throw fail('BAD_SKILL', `${place} is a link or a file, not a folder; the skill was not copied`);
+      }
+    };
+    // Again once the working folder exists, and before the last move: a folder may have been
+    // swapped for a link meanwhile. Node cannot hold a folder open, so this narrows the gap
+    // to an instant; it does not close it.
+    const checkInside = () => {
+      checkPlaces();
+      let real = null;
+      try { real = realpath(tmp); } catch { /* moved away */ }
+      if (!real || path.relative(path.join(realpath(worktree), '.foreman', 'skills', path.basename(tmp)), real) !== '') {
+        throw fail('BAD_SKILL', `${parent} was moved or leads out of the worktree; the skill was not copied`);
+      }
+    };
+    checkPlaces();
     try {
+      fsx.mkdirSync(tmp, { recursive: true });
+      checkInside();
       const ready = path.join(tmp, 'ready');
       for (const f of files) writeNew(ready, f.path, f.data, f.executable);
+      checkInside();
       swapIn(ready, dir, tmp);
     } finally {
       discard(tmp);
