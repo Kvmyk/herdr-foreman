@@ -6,6 +6,16 @@ Convention: each release section starts with a highlight of 1-2 lines saying wha
 
 ## [Unreleased]
 
+The leader can give each worker up to two hand-picked skills that fit your project; you decide which ones get installed.
+
+### Added
+
+- `foreman skills stack` shows what your project is built with and which skills from foreman's catalog fit it. The catalog pins each skill to a commit and its content hash.
+- `foreman skills add <id>` installs one: it shows the repository, commit, license, number of files, scripts and target folders, then asks. The skill is also copied into the skill folders of the agents you have, so you can use it outside foreman. `foreman skills remove <id>` undoes both. Nothing in a skill is run.
+- `foreman spawn --skills "<worker>=<id>+<id>"` copies at most two skills into a worker's worktree, outside git. A skill that is unknown, not installed or changed since the install is refused before any worktree is created.
+- In the plan, the leader picks 0, 1 or 2 skills per part and says why. `"autoSkills": false` in `config.json` turns this off; skills you name with `/name` still work.
+- Runs and the journal record which skills each worker had; `foreman show` lists them. From 5 results on both sides, the leader sees results with a skill next to results without one.
+
 ### Fixed
 
 - The weekly knowledge refresh no longer fails its tests once the date it writes passes the dates the tests assumed were in the future.

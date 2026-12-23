@@ -1,5 +1,6 @@
 // The user's own record of how each harness + model did, per task category.
 // After a few weeks this outweighs any public ranking.
+import { SKILL_NAME } from './skills.js';
 
 const INT_FIELDS = ['proposed', 'approved', 'rejected', 'fixRounds'];
 const BOOL_OR_NULL = ['testsPassed', 'reviewPassed'];
@@ -22,6 +23,14 @@ function validate(e, categories) {
   for (const f of INT_FIELDS) if (!Number.isInteger(e[f]) || e[f] < 0) throw invalid(f, e);
   for (const f of BOOL_OR_NULL) if (!(e[f] === null || typeof e[f] === 'boolean')) throw invalid(f, e);
   if (typeof e.stuck !== 'boolean') throw invalid('stuck', e);
+  if (e.skills !== undefined) {
+    if (!Array.isArray(e.skills)) throw invalid('skills', e);
+    const seen = new Set();
+    for (const id of e.skills) {
+      if (typeof id !== 'string' || !SKILL_NAME.test(id) || seen.has(id)) throw invalid('skills', e);
+      seen.add(id);
+    }
+  }
 }
 
 export function appendEntries(entries, { path, appendFile, categories, now = Date.now() }) {
@@ -93,5 +102,65 @@ export function computeStats(entries, { minSamples = 5 } = {}) {
 
   const score = (r) => (r.approvalRate ?? 0) + (r.firstPassRate ?? 0) - r.stuckRate;
   for (const rows of Object.values(stats)) rows.sort((a, b) => score(b) - score(a));
+  return stats;
+}
+
+const SKILL_COMPARISON = 'observational comparison of skill vs no-skill entries in the same category; not proof of causation';
+
+function validSkills(skills) {
+  if (!Array.isArray(skills)) return null;
+  if (!skills.every((id) => typeof id === 'string' && SKILL_NAME.test(id))) return null;
+  return [...new Set(skills)];
+}
+
+function summarizeOutcome(list) {
+  const tested = list.filter((e) => typeof e.testsPassed === 'boolean');
+  const reviewed = list.filter((e) => e.reviewPassed !== null && e.reviewPassed !== undefined);
+  return {
+    n: list.length,
+    testsPassedRate: ratio(tested.filter((e) => e.testsPassed === true).length, tested.length),
+    firstPassRate: ratio(reviewed.filter((e) => e.reviewPassed === true && e.fixRounds === 0).length, reviewed.length),
+    samples: { runs: list.length, tested: tested.length, reviewed: reviewed.length },
+    ...mean('avgTokens', list.map((e) => e.tokens), 0),
+  };
+}
+
+// Observational comparison of entries with each skill against no-skill entries
+// (skills: []) in the same category. Entries without a valid skills array are
+// unknown and excluded from both sides.
+export function computeSkillStats(entries, { minSamples = 5 } = {}) {
+  const byCategory = new Map();
+  for (const e of entries) {
+    const skills = validSkills(e?.skills);
+    if (!skills) continue;
+    let bucket = byCategory.get(e.category);
+    if (!bucket) {
+      bucket = { baseline: [], skills: new Map() };
+      byCategory.set(e.category, bucket);
+    }
+    if (!skills.length) {
+      bucket.baseline.push(e);
+      continue;
+    }
+    for (const id of skills) {
+      if (!bucket.skills.has(id)) bucket.skills.set(id, []);
+      bucket.skills.get(id).push(e);
+    }
+  }
+
+  const stats = {};
+  for (const [category, bucket] of byCategory) {
+    if (!bucket.skills.size) continue;
+    const baseline = summarizeOutcome(bucket.baseline);
+    stats[category] = [...bucket.skills.entries()]
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([skill, list]) => ({
+        skill,
+        ...summarizeOutcome(list),
+        baseline: { ...baseline, samples: { ...baseline.samples } },
+        trusted: list.length >= minSamples && baseline.n >= minSamples,
+        comparison: SKILL_COMPARISON,
+      }));
+  }
   return stats;
 }

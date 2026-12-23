@@ -185,7 +185,8 @@ export const PROBES = Object.freeze({
       ? ['--dangerously-bypass-approvals-and-sandbox']
       : ['--ask-for-approval', 'never', '--sandbox', 'workspace-write', ...dirs.flatMap((d) => ['--add-dir', d])]),
     // Marks the folder trusted, so codex does not ask "do you trust this directory" at startup.
-    trustArgs: ({ worktree }) => ['-c', `projects.${JSON.stringify(worktree)}.trust_level="trusted"`],
+    // The path goes in the value, as an inline table: codex splits a -c key at every dot, quoted or not.
+    trustArgs: ({ worktree }) => ['-c', `projects={${JSON.stringify(worktree)}={trust_level="trusted"}}`],
   },
 });
 

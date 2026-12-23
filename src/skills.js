@@ -44,6 +44,14 @@ function userRoots(home, env) {
   };
 }
 
+// Where each agent keeps the user's own skills: [{ agent, root, dir }]. root is
+// the agent's folder; it exists only for an agent the user has.
+export function userSkillFolders({ home = null, env = {} } = {}) {
+  const roots = userRoots(home ? path.resolve(home) : null, env);
+  return SOURCES.filter((s) => s.kind === 'skill' && roots[s.agent])
+    .map((s) => ({ agent: s.agent, root: roots[s.agent], dir: path.join(roots[s.agent], s.dir) }));
+}
+
 // A name as it is typed after the slash.
 export const SKILL_NAME = /^[A-Za-z0-9][A-Za-z0-9_:.-]*$/;
 

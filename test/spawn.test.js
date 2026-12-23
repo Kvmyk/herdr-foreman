@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { parseSpec, spawnWorkers, agentArgs } from '../src/spawn.js';
+import { parseSpec, parseSkills, spawnWorkers, agentArgs } from '../src/spawn.js';
 import { DEFAULT_CONFIG } from '../src/config.js';
 
 import { autoFile } from '../src/history.js';
@@ -345,7 +345,7 @@ test('--auto passes each kind its auto-approve args and records auto', async () 
   assert.deepEqual(args.a, ['--dangerously-skip-permissions']);
   assert.deepEqual(args.o, ['--auto']);
   assert.deepEqual(args.p, ['--approve']);
-  const trust = ['-c', `projects.${JSON.stringify(workers.find((w) => w.name === 'x').worktree)}.trust_level="trusted"`];
+  const trust = ['-c', `projects={${JSON.stringify(workers.find((w) => w.name === 'x').worktree)}={trust_level="trusted"}}`];
   assert.deepEqual(args.x, [...(process.platform === 'win32' ? ['--dangerously-bypass-approvals-and-sandbox'] : ['--ask-for-approval', 'never', '--sandbox', 'workspace-write', '--add-dir', path.join(repo, '.git')]), ...trust]);
   assert.ok(!warnings.some((w) => /codex/.test(w) && /auto/.test(w)));
   assert.ok(!warnings.some((w) => /\bpi\b/.test(w)));
@@ -776,7 +776,7 @@ test('without auto a permission dialog at startup is left to the user', async ()
 test('auto workers get their worktree pre-trusted (codex, pi) and codex drops its sandbox on Windows', () => {
   const config = DEFAULT_CONFIG;
   const codex = agentArgs({ name: 'c1', kind: 'codex', auto: true, config, dirs: ['/r/.git'], worktree: '/w/c1' });
-  assert.ok(codex.args.includes('-c') && codex.args.includes('projects."/w/c1".trust_level="trusted"'));
+  assert.ok(codex.args.includes('-c') && codex.args.includes('projects={"/w/c1"={trust_level="trusted"}}'));
   if (process.platform === 'win32') assert.ok(codex.args.includes('--dangerously-bypass-approvals-and-sandbox'));
   else assert.ok(codex.args.includes('workspace-write'));
   assert.ok(agentArgs({ name: 'p1', kind: 'pi', auto: true, config, worktree: '/w/p1' }).args.includes('--approve'));
@@ -794,4 +794,21 @@ test('in auto mode the agy trust dialog that hc reports as a permission block is
   const { workers } = await call(f, { specs: ['v3=agy'], auto: true, sleep: async () => {} });
   assert.deepEqual(keys, [['enter']]);
   assert.equal(workers[0].status, 'ready');
+});
+
+test('--skills is read per worker, with at most two each', () => {
+  const names = ['w1', 'w2'];
+  assert.deepEqual([...parseSkills('w1=a+b, w2=git:review', names)], [['w1', ['a', 'b']], ['w2', ['git:review']]]);
+  assert.equal(parseSkills(null, names).size, 0);
+  const wrong = [
+    ['w1=a+b+c', /at most 2/], ['w9=a', /not a worker/], ['w1=a,w1=b', /listed twice/], ['w1=a+a', /same skill twice/], ['w1=x:y+x-y', /same skill twice/],
+    ['w1=', /not a skill name/], ['w1=../x', /not a skill name/], ['a', /cannot read/], ['', /cannot read/],
+  ];
+  for (const [text, why] of wrong) assert.throws(() => parseSkills(text, names), (e) => e.code === 'USAGE' && why.test(e.message), text);
+});
+
+test('a bad --skills creates nothing', async () => {
+  const f = fakes({ dirty: true });
+  await assert.rejects(call(f, { specs: ['w1=claude'], includeUncommitted: true, skills: 'w2=a' }), /not a worker/);
+  assert.equal(f.log.length, 0);
 });

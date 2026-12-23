@@ -148,6 +148,8 @@ export function describeRun(run, { paths, readFile, exists, agents = [] }) {
       startedAt: w.startedAt ?? null,
       endedAt: w.endedAt ?? null,
       respawns: w.respawns?.length ?? 0,
+      // [] is "no skill"; missing means it is not known (an older run).
+      ...(Array.isArray(w.skills) ? { skills: w.skills } : {}),
       reports: REPORTS.filter((r) => exists(path.join(w.reportDir, r))).map((r) => path.join(w.reportDir, r)),
     })),
   };
@@ -200,6 +202,7 @@ export function formatShow(d, ui = createUi()) {
     const agent = w.model ? `${w.kind}:${w.model}` : w.kind;
     const times = `${when(w.startedAt)} -> ${w.endedAt ? when(w.endedAt) : '...'}`;
     out.push(`  ${w.name.padEnd(10)} ${agent.padEnd(24)} ${w.state.padEnd(8)} ${times}${w.respawns ? `  respawned ${w.respawns}x` : ''}`);
+    if (w.skills?.length) out.push(`             skills: ${w.skills.join(', ')}`);
     if (w.usage !== undefined) out.push(`             ${formatUsage(w.usage)}`);
     for (const r of w.reports) out.push(`             ${r}`);
   }
@@ -233,6 +236,7 @@ function formatShowNarrow(d, ui) {
     out.push(...kv('started', when(w.startedAt), ui, '  '));
     out.push(...kv('ended', w.endedAt ? when(w.endedAt) : '...', ui, '  '));
     if (w.respawns) out.push(...kv('respawned', `${w.respawns}x`, ui, '  '));
+    if (w.skills?.length) out.push(...kv('skills', w.skills.join(', '), ui, '  '));
     if (w.usage !== undefined) out.push(...kv('usage', formatUsage(w.usage), ui, '  '));
     for (const r of w.reports) out.push(...kv('report', r, ui, '  '));
   }

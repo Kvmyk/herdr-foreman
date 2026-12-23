@@ -6,7 +6,7 @@
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex, TextareaState, Textarea } from "gpui-base";
 import { run, props, closeOverlay, theme, spaces, focused, panes, terminals, notify, exec, hc, pickFolder, readTextFile, writeTextFile, home, shared, setShared, settings, window } from "herdr";
-import { chooseFolder, folderChoices, matchingSkills, promptFolder, sameFolder, skillMention, startArgv, windowsShell } from "./folder.js";
+import { bestMatches, chooseFolder, completion, folderChoices, matchingSkills, mention, pathEntries, promptFolder, sameFolder, skillMention, startArgv, windowsShell } from "./folder.js";
 
 // Filled in by "foreman setup" with this machine's node and foreman paths.
 const NODE = "__NODE__";
@@ -33,10 +33,20 @@ const firstLine = (text) => text.split(/\r?\n/).find((l) => l.trim())?.trim() ??
 const readyKinds = (agents) => agents.filter((a) => a.status === "ready").map((a) => a.kind);
 const clip = (text, n) => (text.length > n ? `${text.slice(0, n - 1)}…` : text);
 
-// The word being typed when it starts with @, e.g. "@src/lo" at the end of the text.
-function mention(text) {
-  const m = text.match(/(?:^|\s)@([^\s"'`]*)$/);
-  return m ? m[1] : null;
+// The key that accepts the first suggestion, bound once; null: none could be.
+let completeKey;
+function bindComplete(cx) {
+  if (completeKey !== undefined) return completeKey;
+  completeKey = null;
+  for (const [keystroke, label] of [["tab", "Tab"], ["ctrl-space", "Ctrl+Space"]]) {
+    try {
+      // "> Input": as deep as the textarea's own binding for the key, so ours is asked first.
+      cx.bind_keys([{ keystroke, action: "foreman_complete", context: "ForemanHints > Input" }]);
+      completeKey = label;
+      break;
+    } catch { /* try the next key */ }
+  }
+  return completeKey;
 }
 
 export default class Foreman extends View {
@@ -80,6 +90,8 @@ export default class Foreman extends View {
       else this.input.replace("\n");
     });
     this.input.focus();
+    this.completeKey = bindComplete(cx);
+    this.target = null;       // the suggestion the key accepts, as last drawn
     cx.timer.after(600, () => this.input.focus());
     this.handle = cx.focus_handle();
     // A switch row takes the keyboard when clicked or tabbed to; Space or Enter flips it.
@@ -191,15 +203,14 @@ export default class Foreman extends View {
     this.loadingFiles = true;
     const r = await exec("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: where }).catch(() => null);
     this.loadingFiles = false;
-    if (this.where === where) this.files = r?.code === 0 ? r.stdout.split(/\r?\n/).filter(Boolean) : [];
+    if (this.where === where) this.files = r?.code === 0 ? pathEntries(r.stdout.split(/\r?\n/).filter(Boolean)) : [];
   }
 
   hints() {
     const word = mention(this.text);
     if (word === null) return [];
     if (!this.files) { this.acx.spawn(async (cx) => { await this.loadFiles(); cx.notify(); }); return []; }
-    const q = word.toLowerCase();
-    return this.files.filter((f) => f.toLowerCase().includes(q)).slice(0, HINTS);
+    return bestMatches(this.files, word, HINTS, { paths: true });
   }
 
   skillHints(word) {
@@ -222,20 +233,23 @@ export default class Foreman extends View {
     return [];
   }
 
-  pickSkill(name) {
-    const word = skillMention(this.text);
-    if (word === null) return;
-    const text = `${this.text.slice(0, -word.length - 1)}/${name} `;
-    this.input.set_value(text);
-    this.text = text;
+  // Puts a suggestion in place of the word being typed, the caret after it.
+  accept(value) {
+    const change = completion(this.text, value);
+    if (!change) return;
+    this.input.set_selected_range({ start: change.start, end: change.end });
+    this.input.replace(change.insert);
+    this.text = this.input.value();
     this.input.focus();
   }
 
-  pick(file) {
-    const text = this.text.replace(/@[^\s"'`]*$/, `@${file} `);
-    this.input.set_value(text);
-    this.text = text;
-    this.input.focus();
+  // The completion key: only with the caret at the end, where the word being
+  // completed is; otherwise the key does what it always did.
+  complete(cx) {
+    const caret = this.input.selected_range();
+    if (this.target === null || caret.start !== this.text.length || caret.end !== this.text.length) return cx.propagate();
+    this.accept(this.target);
+    cx.notify();
   }
 
   // The draft survives Esc and a closed window; Start clears it.
@@ -407,6 +421,11 @@ export default class Foreman extends View {
     const hints = this.hints();
     const skillWord = skillMention(this.text);
     const skillHints = this.skillHints(skillWord);
+    this.target = hints[0] ?? skillHints[0]?.name ?? null;
+    const takes = this.completeKey && this.target !== null ? `${this.completeKey} takes ${hints.length ? "@" : "/"}${this.target}` : null;
+    // The key context, and with it the binding, exists only while there are hints.
+    const box = div().w_full().on_action("foreman_complete", (_e, hcx) => this.complete(hcx));
+    if (this.target !== null) box.key_context("ForemanHints");
     // The dialog's height comes from mod.json. The header and the buttons keep
     // their place; what is between them (mid) takes the rest and scrolls. A scroll
     // area has no height of its own, so mid must be given one: flex_1 in a full-height body.
@@ -481,20 +500,21 @@ export default class Foreman extends View {
     // The task box, with a quiet border that turns accent on focus, and a count.
     // Its height is its rows (ROWS, fewer when narrow).
     mid.child(v_flex().flex_shrink_0().gap(6)
-      .child(Textarea.new(this.input).w_full().p(12).rounded(10).border_1().border_color(this.inputFocused ? t.accent : t.border)
-        .bg(t.background).text_size(12.8).text_color(t.foreground))
+      .child(box.child(Textarea.new(this.input).w_full().p(12).rounded(10).border_1().border_color(this.inputFocused ? t.accent : t.border)
+        .bg(t.background).text_size(12.8).text_color(t.foreground)))
       .child(h_flex().items_center().px(2)
-        .child(div().flex_1().text_size(11).text_color(t.dim).child(mention(this.text) !== null ? "Pick a file below, or keep typing."
+        .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(takes ? `${takes}, or pick below.`
+          : mention(this.text) !== null ? "Pick a file below, or keep typing."
           : skillHints.length ? "Pick a skill or command below, or keep typing." : "Type @ for files or / for skills and commands."))
         .child(div().text_size(11).text_color(t.dim).child(`${chars} chars · ${lines} ${lines === 1 ? "line" : "lines"}`))));
 
     if (hints.length) {
-      mid.child(h_flex().flex_shrink_0().flex_wrap().gap(6).children(hints.map((f, i) => chip(`fm-hint-${i}`, `@${f}`, t.accent, () => this.pick(f)))));
+      mid.child(h_flex().flex_shrink_0().flex_wrap().gap(6).children(hints.map((f, i) => chip(`fm-hint-${i}`, `@${f}`, t.accent, () => this.accept(f), i === 0 && Boolean(takes)))));
     } else if (skillHints.length) {
       mid.child(v_flex().flex_shrink_0().gap(6).children(skillHints.map(({ name, agent, description }, i) =>
         tall(v_flex().id(`fm-skill-${i}`)).w_full().gap(2).px(compact ? 14 : 10).py(compact ? 8 : 4)
-          .rounded(8).bg(t.raised).border_1().border_color(t.border).cursor_pointer()
-          .hover((s) => s.bg(t.hover)).on_click(() => this.pickSkill(name))
+          .rounded(8).bg(t.raised).border_1().border_color(i === 0 && takes ? t.accent : t.border).cursor_pointer()
+          .hover((s) => s.bg(t.hover)).on_click(() => this.accept(name))
           .child(h_flex().items_center().gap(6)
             .child(div().min_w(0).truncate().text_size(11.5).text_color(t.accent).child(`/${name}`))
             .child(div().flex_shrink_0().rounded_full().px(6).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(agent)))

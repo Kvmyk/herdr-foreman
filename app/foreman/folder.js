@@ -30,9 +30,56 @@ export function skillMention(text) {
   return text.match(/(?:^|\s)\/([\w:.-]*)$/)?.[1] ?? null;
 }
 
-export function matchingSkills(skills, word, limit) {
-  const query = word.toLowerCase();
-  return skills.filter(({ name }) => name.toLowerCase().includes(query)).slice(0, limit);
+// The word being typed when it starts with @, e.g. "@src/lo" at the end of the text.
+export function mention(text) {
+  return text.match(/(?:^|\s)@([^\s"'`]*)$/)?.[1] ?? null;
+}
+
+// How well a candidate fits what was typed, lower is better; null: not at all.
+function rank(name, query, paths) {
+  if (name === query || (paths && name === `${query}/`)) return 0;
+  if (name.startsWith(query)) return 1;
+  if (paths && name.replace(/\/$/, "").split("/").pop().startsWith(query)) return 2;
+  if (name.split(/[/:._-]+/).some((part) => part.startsWith(query))) return 3;
+  return name.includes(query) ? 4 : null;
+}
+
+// The best `limit` candidates for `word`, best first. Equal ones keep their
+// order; among paths the shorter comes first, and the folder already typed in
+// full is left out so that the next completion goes into it.
+export function bestMatches(items, word, limit, { key = (item) => item, paths = false } = {}) {
+  const query = (paths ? word.replace(/\\/g, "/") : word).toLowerCase();
+  const found = [];
+  for (const item of items) {
+    const name = key(item).toLowerCase();
+    if (paths && name.endsWith("/") && name === query) continue;
+    const score = rank(name, query, paths);
+    if (score !== null) found.push({ item, score, length: paths ? name.length : 0 });
+  }
+  return found.sort((a, b) => a.score - b.score || a.length - b.length).slice(0, limit).map((f) => f.item);
+}
+
+export const matchingSkills = (skills, word, limit) => bestMatches(skills, word, limit, { key: (skill) => skill.name });
+
+// The files and, before them, every folder that holds one (ending in /): what
+// @ can complete.
+export function pathEntries(files) {
+  const out = new Set();
+  for (const file of files) {
+    for (let i = file.indexOf("/"); i >= 0; i = file.indexOf("/", i + 1)) out.add(file.slice(0, i + 1));
+    out.add(file);
+  }
+  return [...out];
+}
+
+// What accepting `value` does to the text: its trailing @ or / word, from
+// `start` to `end`, becomes `insert`. Null when there is no such word.
+export function completion(text, value) {
+  const file = mention(text);
+  const word = file ?? skillMention(text);
+  if (word === null) return null;
+  const insert = `${file === null ? "/" : "@"}${value}${value.endsWith("/") ? "" : " "}`;
+  return { start: text.length - word.length - 1, end: text.length, insert };
 }
 
 // The folder of the last PowerShell prompt ("PS C:\work>") in a terminal's

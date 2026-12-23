@@ -37,7 +37,7 @@ Other kinds herdr can start (`cursor`, `devin`, `cline`, `omp`, `mastracode`, `c
 |---|---|
 | `foreman agents [--json] [--quick]` | Installed agent kinds: signed in?, models, default model. `--quick` leaves out each agent's version. The list is kept in `~/.herdr-foreman/agents.json`, so the desktop prompt shows the agents at once |
 | `foreman brief [--json] [--refresh]` | Inventory, knowledge, models.dev facts and your stats in one JSON; agents checked in the last minute are reused, `--refresh` checks them again |
-| `foreman spawn --task <slug> [--new-tab] [--effort <level>] [--full] [--auto] [--branch <type>/<name>] [--base <branch>] [--include-uncommitted] <name>=<kind>[:<model>]...` | Open workers in worktrees and panes. `--branch` (required on a task's first spawn) names the run, e.g. `feat/auto-accept-workers`; `--base` starts the run from that local branch instead of HEAD (recorded in the run; `land` merges into it; uncommitted changes belong to the checked-out branch, so `--include-uncommitted` only works when the base is the checked-out branch); `--auto` starts workers in their auto-approve mode (the choice is kept for the task, so later spawns and `respawn` use it too); `--include-uncommitted` starts workers from a copy that also holds your uncommitted changes. `--effort low\|medium\|high\|xhigh\|max` (claude, agy); `--full` keeps MCP servers and all tools for claude workers |
+| `foreman spawn --task <slug> [--new-tab] [--effort <level>] [--full] [--auto] [--branch <type>/<name>] [--base <branch>] [--include-uncommitted] [--skills "<name>=<id>+<id>,<name>=<id>"] <name>=<kind>[:<model>]...` | Open workers in worktrees and panes. `--branch` (required on a task's first spawn) names the run, e.g. `feat/auto-accept-workers`; `--base` starts the run from that local branch instead of HEAD (recorded in the run; `land` merges into it; uncommitted changes belong to the checked-out branch, so `--include-uncommitted` only works when the base is the checked-out branch); `--auto` starts workers in their auto-approve mode (the choice is kept for the task, so later spawns and `respawn` use it too); `--include-uncommitted` starts workers from a copy that also holds your uncommitted changes. `--effort low\|medium\|high\|xhigh\|max` (claude, agy); `--full` keeps MCP servers and all tools for claude workers; `--skills` gives a worker at most 2 skills, see [Skills for workers](#skills-for-workers) |
 | `foreman wait --task <slug> [--phase investigate\|implement] [--only a,b] [--timeout ms]` | Block until every worker finished (its report written) or one needs attention; returns within 9 minutes |
 | `foreman status --task <slug> [--json]` | Changes, commits and reports per worker |
 | `foreman watch --task <slug> [--interval seconds]` | `status`, refreshed until every worker has finished or you press Ctrl+C; a header shows the task, how many workers have finished, the run's age and the time of the last refresh, and a bell rings at the end |
@@ -61,6 +61,9 @@ Other kinds herdr can start (`cursor`, `devin`, `cline`, `omp`, `mastracode`, `c
 | `foreman dispatch --task <slug> <name> <id,id,...> "<text>"` | Send a worker its brief for approved items only, with a delivery receipt |
 | `foreman diagnose --task <slug> --argv <json-array>` | Run a check at the base, at each worker's commits and at each merge step, and name the first one that fails |
 | `foreman skills [--cwd <dir>] [--json]` | File-backed skills and agent commands you can point at in a task with `/name`. Searches the current folder (or `--cwd`), its Git root, and user folders. `--json` prints `{"skills":[{"name","kind","agent","scope","description","path"}]}`. A project entry hides a user entry of the same name and agent. |
+| `foreman skills stack [--json]` | What this project is built with, the catalog skills that fit it, and which of them are installed; no network |
+| `foreman skills add <id> [--yes] [--json]` | Install a catalog skill for workers and for your own agents; shows what it is and asks first. See [Skills for workers](#skills-for-workers) |
+| `foreman skills remove <id> [--json]` | Undo that; copies you changed since stay |
 | `foreman new` | Open the task prompt in this terminal; plain `foreman` does the same once setup has run |
 | `foreman launcher [--ensure] [--json]` | A terminal that stays open and takes one task after another, for the Herdr phone app; `--ensure` opens one when `config.json` has `"launcher": true`, in the Herdr app space used last |
 | `foreman launcher on\|off [--json]` | Turn the launcher on (saved as `"launcher": true` in `config.json`, and opened now) or off (saved as `false`; the launcher terminal foreman opened is closed) |
@@ -90,6 +93,17 @@ Runtime commands such as Gemini `/commands`, Copilot `/help`, Pi `/reload`, Herm
 
 Formats and runtime behavior are documented in the [Gemini CLI command guide](https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/custom-commands.md), [Gemini CLI skills guide](https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/skills.md), [Pi prompt templates](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/prompt-templates.md), [Pi skills](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/skills.md), [Copilot CLI reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference), [Hermes skills](https://hermes-agent.nousresearch.com/docs/user-guide/features/skills), [Hermes CLI](https://hermes-agent.nousresearch.com/docs/user-guide/cli), [OpenCode skills](https://opencode.ai/docs/skills/) and [OpenCode commands](https://opencode.ai/docs/commands/).
 
+### Skills for workers
+
+foreman comes with a small catalog of skills, each pinned to one commit and its content hash (`knowledge/skill-stacks.json`). In the plan, the leader picks 0, 1 or 2 of the installed ones for each part; no skill is a normal choice. A skill you name with `/name` in the task goes first.
+
+- **Finding out what fits:** `foreman skills stack` reads files such as `package.json`, `requirements.txt` and `prisma/schema.prisma`; it uses neither the network nor a model.
+- **Installing:** only you do this, with `foreman skills add <id>`. It fetches that one commit from GitHub, compares it with the catalog, then shows the repository, commit, license, number of files, scripts and every folder it will write to, and asks. `--yes` agrees in advance and is required without a terminal. Nothing in the skill is run.
+- **Your own agents:** the skill is also copied into the `skills` folder of each agent whose folder exists (the user folders in the table above, for example `~/.claude/skills/<id>`), so you can use it outside foreman. A skill of that name you already have is left alone. `foreman skills remove <id>` deletes these copies, except those you changed.
+- **In a run:** `foreman spawn --skills` checks every skill before it creates a worktree. A skill that is unknown, not installed, or changed since it was installed stops the spawn. The copy goes to `.foreman/skills/<id>/` in the worktree, which git ignores. It also takes your own skills by name. `foreman show` lists each worker's skills, and `foreman respawn` keeps them.
+- **Does it help?** `foreman journal add` stores each worker's skills from the run record. From 5 results with a skill and 5 without one in the same category, the leader sees the two side by side. Read it as a comparison, not as proof. Known limit: "without" means foreman gave the worker no skill. An agent that loads your own skills by itself (claude does, also in a lean start) may still have used one, including one that `skills add` copied there.
+- **Turning it off:** `"autoSkills": false` in `config.json` stops the leader being offered catalog skills. Skills you name in a task still work.
+
 A task that starts with a subcommand name still starts a leader (`foreman status page is broken` is a task). `foreman -- <words>` forces it.
 
 ## Files
@@ -104,6 +118,8 @@ Everything lives in `~/.herdr-foreman/` (set `FOREMAN_HOME` to move it):
 | `journal.jsonl` | Your results |
 | `worktrees/` | Worker worktrees, outside your repository |
 | `runs/` | One record per task, plus worker reports |
+| `skills/` | Catalog skills you installed, with a hash of every file |
+| `skill-copies.json` | The copies `foreman skills add` made in your agents' folders, so `remove` can undo them |
 
 ## Settings (config.json)
 
@@ -126,6 +142,7 @@ Everything lives in `~/.herdr-foreman/` (set `FOREMAN_HOME` to move it):
 | `budgetUsd` | `null` | Warn in a run's usage when the estimated cost of workers on metered API keys goes over this many US dollars; subscription workers do not count | `20` |
 | `knowledgeUrl` | `knowledge/agents.json` on GitHub | Where newer agent knowledge is fetched from; `false` turns it off | `false` |
 | `autoSetup` | `true` | `false` stops foreman adding or restoring its herdr and Herdr app shortcuts | `false` |
+| `autoSkills` | `true` | `false` stops the leader being offered catalog skills for workers; skills you name in a task still work | `false` |
 | `launcher` | `false` | Keep a terminal titled `foreman: new task` for starting tasks from the phone, opened by `foreman setup` or `foreman launcher --ensure`; also set by setup's one-time question, `foreman launcher on\|off` or the desktop prompt's Phone launcher switch | `true` |
 
 A `.foreman.json` at the root of a repository can set `worktreeSetup` and `copyFiles` for that repository. It runs commands, so check it in repositories you did not write.

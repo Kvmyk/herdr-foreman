@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { main } from '../src/cli.js';
-import { buildBrief, summarizeModels } from '../src/brief.js';
+import { buildBrief, briefSkills, summarizeModels, SKILLS_LIMIT } from '../src/brief.js';
+import { candidatesFor, loadCatalog } from '../src/skill-catalog.js';
+import { computeSkillStats } from '../src/journal.js';
 import { builtinKnowledge } from '../src/knowledge.js';
 
 test('brief caches successful probes briefly, skips versions, and accepts --refresh', async () => {
@@ -137,4 +139,34 @@ test('brief passes release, facts and latest through and marks a family without 
   const [opus, sonnet] = b.families;
   assert.deepEqual(opus, { id: 'claude-opus', vendor: 'anthropic', tendencies: [fact.text], latest: 'claude-opus-5-5 (2026-09-01)' });
   assert.deepEqual(sonnet, { id: 'claude-sonnet', vendor: 'anthropic', stale: true, unproven: true });
+});
+
+const skillEntries = (category, skills, n) => Array.from({ length: n }, () => ({ category, skills, testsPassed: true, reviewPassed: n % 2 === 0, fixRounds: 0, tokens: 1234567 }));
+
+test('brief skills stay within the limit for every stack at once, with statistics', () => {
+  const stacks = loadCatalog().stacks.map((s) => s.id);
+  const candidates = candidatesFor({ stacks, installed: ['karpathy-guidelines'] });
+  const entries = candidates.flatMap((c, i) => c.categories.flatMap((cat) => [...skillEntries(cat, [c.id], 6 + i), ...skillEntries(cat, [], 5)]));
+  const s = briefSkills({ stacks, candidates, stats: computeSkillStats(entries) });
+  assert.ok(JSON.stringify(s).length <= SKILLS_LIMIT, String(JSON.stringify(s).length));
+  assert.equal(SKILLS_LIMIT, 1500);
+  assert.equal(s.candidates.length, candidates.length);
+  // Too many to fit: the installed one is the last to go, and the rest is counted.
+  const many = Array.from({ length: 60 }, (_, i) => ({ ...candidates[0], id: `skill-number-${i}`, installed: i === 59 }));
+  const cut = briefSkills({ stacks, candidates: many });
+  assert.ok(JSON.stringify(cut).length <= SKILLS_LIMIT);
+  assert.ok(cut.candidates.some((c) => c.installed));
+  assert.equal(cut.candidates.length + cut.candidatesOmitted, 60);
+});
+
+test('brief skills carry statistics only when they are trusted, and no notes', () => {
+  const candidates = candidatesFor({ stacks: ['generic'] });
+  const stats = computeSkillStats([
+    ...skillEntries('bugfix', ['systematic-debugging'], 6), ...skillEntries('bugfix', [], 5), ...skillEntries('refactor', ['karpathy-guidelines'], 4), ...skillEntries('refactor', [], 9),
+  ]);
+  const s = briefSkills({ stacks: ['generic'], candidates, stats });
+  assert.deepEqual(s.stats, [{ category: 'bugfix', skill: 'systematic-debugging', n: 6, testsPassed: 1, firstPass: 1, avgTokens: 1234567, withoutSkill: { n: 5, testsPassed: 1, firstPass: 0, avgTokens: 1234567 } }]);
+  assert.ok(s.candidates.every((c) => !('note' in c)));
+  assert.equal('stats' in briefSkills({ stacks: ['generic'], candidates }), false);
+  assert.equal(buildBrief({ agents, knowledge, modelsDev, stats: {}, config: { maxWorkers: 6 } }).skills, undefined);
 });

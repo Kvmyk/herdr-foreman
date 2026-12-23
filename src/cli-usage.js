@@ -4,7 +4,7 @@
 const USAGE = {
   agents: 'foreman agents [--json] [--quick]',
   brief: 'foreman brief [--json] [--refresh]',
-  spawn: 'foreman spawn --task <slug> [--branch <type>/<name>] [--base <branch>] [--new-tab] [--effort low|medium|high|xhigh|max] [--full] [--auto] [--include-uncommitted] [--json] <name>=<kind>[:<model>]...',
+  spawn: 'foreman spawn --task <slug> [--branch <type>/<name>] [--base <branch>] [--new-tab] [--effort low|medium|high|xhigh|max] [--full] [--auto] [--include-uncommitted] [--skills "<name>=<id>+<id>,<name>=<id>"] [--json] <name>=<kind>[:<model>]...',
   wait: 'foreman wait --task <slug> [--phase investigate|implement] [--only a,b] [--timeout ms] [--json]',
   status: 'foreman status --task <slug> [--json]',
   watch: 'foreman watch --task <slug> [--interval seconds]',
@@ -24,7 +24,7 @@ const USAGE = {
   launcher: 'foreman launcher [--ensure] [--json], or foreman launcher on|off [--json]',
   'shell-hook': 'foreman shell-hook [on|off] [--json]',
   runs: 'foreman runs [--json]',
-  skills: 'foreman skills [--cwd <dir>] [--json]',
+  skills: 'foreman skills [--cwd <dir>] [--json] | foreman skills stack [--json] | foreman skills add <id> [--yes] [--json] | foreman skills remove <id> [--json]',
   show: 'foreman show --task <slug> [--json]',
   diff: 'foreman diff --task <slug> [--stat] [--json] [<worker>]',
   checkpoint: 'foreman checkpoint --task <slug> [--json] [file.json]',

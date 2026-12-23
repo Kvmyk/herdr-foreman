@@ -119,7 +119,10 @@ test('auto args: lists, or a function of the folders the agent must write', () =
   assert.equal(autoArgsOf(PROBES.codex, { platform: 'linux' }).includes('danger-full-access'), false);
   // On Windows the workspace-write sandbox hangs every command, so auto mode drops the sandbox there.
   assert.deepEqual(autoArgsOf(PROBES.codex, { dirs: ['/r/.git'], platform: 'win32' }), ['--dangerously-bypass-approvals-and-sandbox']);
-  assert.deepEqual(trustArgsOf(PROBES.codex, { worktree: '/w/a' }), ['-c', 'projects."/w/a".trust_level="trusted"']);
+  assert.deepEqual(trustArgsOf(PROBES.codex, { worktree: '/w/a' }), ['-c', 'projects={"/w/a"={trust_level="trusted"}}']);
+  // Dots and spaces in the path stay out of the -c key, which codex would split at the dots.
+  const dotted = '/home/k/.herdr-foreman/my app.v2/a1';
+  assert.deepEqual(trustArgsOf(PROBES.codex, { worktree: dotted }), ['-c', `projects={"${dotted}"={trust_level="trusted"}}`]);
   assert.deepEqual(trustArgsOf(PROBES.pi, { worktree: '/w/a' }), ['--approve']);
   assert.deepEqual(trustArgsOf(PROBES.claude, { worktree: '/w/a' }), []);
   assert.deepEqual(trustArgsOf(PROBES.pi, {}), []);
