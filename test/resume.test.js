@@ -267,3 +267,9 @@ test('respawn answers a trust dialog even without --auto, but not a permission d
   assert.equal((await respawn(c.h, { spec: 'w1=agy', auto: true, sleep: async () => {} })).status, 'ready');
   assert.deepEqual(c.keys, [['w1', ['enter']]]);
 });
+
+test('respawn keeps the skills of the worker', async () => {
+  const r = run();
+  r.workers[0].skills = ['sharp-edges'];
+  assert.deepEqual((await respawn(fakeHerdr(), { run: r, spec: 'w1=codex' })).worker.skills, ['sharp-edges']);
+});

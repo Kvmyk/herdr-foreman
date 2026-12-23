@@ -5,6 +5,7 @@ import {
   updateRun, afterWait, afterMerge, afterLand, afterCleanup, summarizeRuns, describeRun, formatRuns, formatShow, isLive, taskFile, phaseOf,
 } from '../src/history.js';
 import { main } from '../src/cli.js';
+import { createUi } from '../src/ui.js';
 
 const paths = { home: path.resolve('/s'), runs: path.resolve('/s/runs') };
 const wt = (name) => path.resolve('/s/worktrees/shop-abc/fix-login', name);
@@ -153,4 +154,13 @@ test('foreman runs and show route to their ops; show of a task sentence starts a
   assert.equal(JSON.parse(out.split('\n').filter(Boolean).at(-1)).task, 'fix-login');
   assert.equal(await main(['show', 'me', 'the', 'login', 'bug'], deps), 0);
   assert.deepEqual(calls, ['runs', 'show fix-login', 'start show me the login bug']);
+});
+
+test('show lists the skills of a worker, and says nothing when there are none or it is not known', () => {
+  const show = (skills) => describeRun(run({ workers: [{ ...run().workers[0], ...(skills ? { skills } : {}) }] }), { paths, readFile: () => '', exists: () => false });
+  assert.deepEqual(show(['a', 'b']).workers[0].skills, ['a', 'b']);
+  assert.match(formatShow(show(['a', 'b'])), /skills: a, b/);
+  assert.match(formatShow(show(['a', 'b']), createUi({ stream: { isTTY: true, columns: 40 }, env: {} })), /skills\W.*a, b/);
+  assert.doesNotMatch(formatShow(show([])), /skills/);
+  assert.equal('skills' in show(null).workers[0], false);
 });

@@ -45,8 +45,41 @@ const factTexts = (facts) => (Array.isArray(facts) ? facts.map((f) => f.text).sl
 
 const nonEmpty = (obj) => Object.fromEntries(Object.entries(obj).filter(([, v]) => !isEmpty(v)));
 
+export const SKILLS_LIMIT = 1500;
+const shorten = (s, n) => (s.length <= n ? s : n ? `${s.slice(0, n - 1).trimEnd()}…` : '');
+const round = (v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v);
+
+// Skills the leader can pick from, in at most SKILLS_LIMIT characters of JSON.
+// The notes are left out: spawn returns them for the skills that were picked.
+// stats: computeSkillStats; only trusted rows go in.
+export function briefSkills({ stacks, candidates, stats = {} }) {
+  const outcome = (r) => nonEmpty({ n: r.n, testsPassed: round(r.testsPassedRate), firstPass: round(r.firstPassRate), avgTokens: r.avgTokens });
+  const rows = Object.entries(stats)
+    .flatMap(([category, list]) => list.filter((r) => r.trusted).map((r) => ({ category, skill: r.skill, ...outcome(r), withoutSkill: outcome(r.baseline) })))
+    .sort((a, b) => b.n - a.n);
+  const items = [...candidates];
+  let length = 120;
+  const build = () => nonEmpty({
+    stacks,
+    candidates: items.map((c) => nonEmpty({ id: c.id, categories: c.categories, description: shorten(c.description, length), installed: c.installed, requires: c.requires })),
+    candidatesOmitted: candidates.length - items.length || null,
+    stats: rows,
+  });
+  const tooLong = () => JSON.stringify(build()).length > SKILLS_LIMIT;
+  for (const shorter of [80, 50]) if (tooLong()) length = shorter;
+  // The rows with the fewest results go first, then the rest of the
+  // descriptions, then candidates: those not installed before the others.
+  while (rows.length && tooLong()) rows.pop();
+  if (tooLong()) length = 0;
+  while (items.length && tooLong()) {
+    const at = items.findLastIndex((c) => !c.installed);
+    items.splice(at < 0 ? items.length - 1 : at, 1);
+  }
+  return build();
+}
+
 // now: when given, old knowledge adds a warning.
-export function buildBrief({ agents, knowledge, knowledgeSource = null, modelsDev, stats, config, warnings = [], repoDirty = null, limit = 25, startFailures = {}, now = null }) {
+export function buildBrief({ agents, knowledge, knowledgeSource = null, modelsDev, stats, config, warnings = [], repoDirty = null, limit = 25, startFailures = {}, skills = null, now = null }) {
   const families = new Set();
   const modelFacts = {};
   const ready = [];
@@ -112,6 +145,7 @@ export function buildBrief({ agents, knowledge, knowledgeSource = null, modelsDe
     categories: knowledge.categories,
     modelFacts,
     stats,
+    skills,
     maxWorkers: config.maxWorkers,
     budgetUsd: config.budgetUsd,
     // Only when true: the leader asks the user about unsaved changes before spawning.
