@@ -2,6 +2,7 @@
 // the rest of the task and is re-sent on every turn, so it carries only what
 // planning needs: no source URLs, no data about agents that cannot work.
 import { familyFor, lookupModel, lookupPrice } from './knowledge.js';
+import { startFailureExpiry } from './startfail.js';
 
 const ACCESS_ORDER = { subscription: 0, free: 1, local: 2, api: 3, unknown: 4 };
 
@@ -92,7 +93,7 @@ export function buildBrief({ agents, knowledge, knowledgeSource = null, modelsDe
     }
     // A kind whose program exited at its last start is not offered to the leader.
     if (startFailures[a.kind]) {
-      unavailable.push({ kind: a.kind, status: 'start_failed', reason: `failed to start at ${startFailures[a.kind].at}: ${startFailures[a.kind].message}` });
+      unavailable.push({ kind: a.kind, status: 'start_failed', reason: `its last recorded start (${startFailures[a.kind].at}) failed: ${startFailures[a.kind].message}; this record expires at ${startFailureExpiry(startFailures[a.kind].at)}, and one successful start clears it` });
       continue;
     }
     const s = summarizeModels(a, limit, { knowledge });

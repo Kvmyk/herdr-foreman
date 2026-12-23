@@ -25,10 +25,10 @@ test('codex starts without --no-daemon in the Herdr app', () => {
   assert.deepEqual(appArgv('codex', ['-m', 'gpt']), ['codex', '-m', 'gpt']);
 });
 
-test('start failures expire after a day', () => {
+test('start failures expire after a day', async () => {
   const files = {};
   const io = { paths: { home: '/h', startFailures: '/h/f.json' }, readFile: (f) => { if (!(f in files)) throw new Error('x'); return files[f]; }, writeFile: (f, d) => { files[f] = d; }, mkdir: () => {} };
   recordStartResults({ ...io, now: () => 0, failed: [{ kind: 'codex', message: 'boom' }] });
-  assert.equal(recentStartFailures({ ...io, now: () => 1000 }).codex.message, 'boom');
-  assert.deepEqual(recentStartFailures({ ...io, now: () => 25 * 3600 * 1000 }), {});
+  assert.equal((await recentStartFailures({ ...io, now: () => 1000 })).codex.message, 'boom');
+  assert.deepEqual(await recentStartFailures({ ...io, now: () => 25 * 3600 * 1000 }), {});
 });

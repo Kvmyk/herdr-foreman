@@ -52,7 +52,7 @@ Answer `none` to stop there. A concrete task that fits one or two parts (for exa
 - **Desktop app:** press `Ctrl+Shift+Y`, type the task and press `Ctrl+Enter` (see [Herdr app](#herdr-app-desktop)).
 - **From your phone:** see [From your phone](#from-your-phone).
 - **Update:** `herdr plugin update` (or run the install script again).
-- **Something does not work:** type `foreman setup` (installed as a plugin only? see [Troubleshooting](docs/troubleshooting.md)). It checks everything, fixes what it can and says what is left.
+- **Something does not work:** type `foreman setup` (installed as a plugin only? see [Troubleshooting](docs/troubleshooting.md)). It checks everything, fixes what it can and says what is left. If the leader skips an agent whose failed start you have fixed, type `foreman doctor --clear-start-failure <kind>`.
 
 ## What is herdr?
 
