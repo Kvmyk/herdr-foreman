@@ -345,7 +345,7 @@ test('--auto passes each kind its auto-approve args and records auto', async () 
   assert.deepEqual(args.a, ['--dangerously-skip-permissions']);
   assert.deepEqual(args.o, ['--auto']);
   assert.deepEqual(args.p, ['--approve']);
-  const trust = ['-c', `projects.${JSON.stringify(workers.find((w) => w.name === 'x').worktree)}.trust_level="trusted"`];
+  const trust = ['-c', `projects={${JSON.stringify(workers.find((w) => w.name === 'x').worktree)}={trust_level="trusted"}}`];
   assert.deepEqual(args.x, [...(process.platform === 'win32' ? ['--dangerously-bypass-approvals-and-sandbox'] : ['--ask-for-approval', 'never', '--sandbox', 'workspace-write', '--add-dir', path.join(repo, '.git')]), ...trust]);
   assert.ok(!warnings.some((w) => /codex/.test(w) && /auto/.test(w)));
   assert.ok(!warnings.some((w) => /\bpi\b/.test(w)));
@@ -776,7 +776,7 @@ test('without auto a permission dialog at startup is left to the user', async ()
 test('auto workers get their worktree pre-trusted (codex, pi) and codex drops its sandbox on Windows', () => {
   const config = DEFAULT_CONFIG;
   const codex = agentArgs({ name: 'c1', kind: 'codex', auto: true, config, dirs: ['/r/.git'], worktree: '/w/c1' });
-  assert.ok(codex.args.includes('-c') && codex.args.includes('projects."/w/c1".trust_level="trusted"'));
+  assert.ok(codex.args.includes('-c') && codex.args.includes('projects={"/w/c1"={trust_level="trusted"}}'));
   if (process.platform === 'win32') assert.ok(codex.args.includes('--dangerously-bypass-approvals-and-sandbox'));
   else assert.ok(codex.args.includes('workspace-write'));
   assert.ok(agentArgs({ name: 'p1', kind: 'pi', auto: true, config, worktree: '/w/p1' }).args.includes('--approve'));
