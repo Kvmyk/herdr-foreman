@@ -1,6 +1,6 @@
 # Install foreman and set it up in one go, on Windows:
 #   irm https://raw.githubusercontent.com/Kvmyk/herdr-foreman/main/install.ps1 | iex
-# Checks Node.js and git, installs the foreman command with npm, then runs
+# Checks Node.js, npm and git, installs the foreman command, then runs
 # "foreman setup": the Herdr desktop app gets its task prompt and Ctrl+Shift+Y,
 # herdr its shortcut, and you read what is left to do.
 # FOREMAN_PACKAGE picks what npm installs (default: github:Kvmyk/herdr-foreman).
@@ -24,6 +24,10 @@
   }
 
   # npm.cmd, not npm: PowerShell would pick npm.ps1, which a Restricted execution policy blocks.
+  if (-not (Get-Command npm.cmd -ErrorAction SilentlyContinue)) {
+    Say 'npm.cmd was not found. Make sure npm is installed with Node.js and on PATH, then open a new PowerShell window and run this again.'
+    return
+  }
   Say "installing $package with npm..."
   & npm.cmd install -g $package
   if ($LASTEXITCODE -ne 0) {
@@ -31,6 +35,10 @@
     return
   }
   $root = (& npm.cmd root -g | Out-String).Trim()
+  if ($LASTEXITCODE -ne 0 -or -not $root) {
+    Say 'Could not find the global npm folder with "npm root -g". Check your npm settings and run this again.'
+    return
+  }
   Write-Host ''
   & node.exe (Join-Path $root 'herdr-foreman\bin\foreman.js') setup
 }

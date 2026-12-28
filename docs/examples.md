@@ -2,7 +2,17 @@
 
 Back to the [README](../README.md).
 
-Tasks to copy. The plans below are illustrations: the leader picks the parts, agents and models from your repository and what you have installed.
+## First review
+
+Open the task prompt from the [Quickstart](../README.md#quickstart) in a small Git project and paste this text.
+
+```text
+Review this project for missing tests and unclear docs. Report findings with file paths. Make no changes to project files.
+```
+
+The lead agent shows which parts the workers will review. If they find improvements, expect a numbered list with file paths and suggested fixes. Reply `none` to decline the fixes and finish the review.
+
+The plans below are illustrations. The lead picks the parts, agents, and models based on your repository and the agents you have installed.
 
 ## Security review
 
