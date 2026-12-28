@@ -84,7 +84,7 @@ Reply `none` to finish the review without asking for fixes. If the selected lead
 ## How a task runs
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Kvmyk/herdr-foreman/assets/how-a-task-runs.png" alt="An example run. One task: Harden @src/jwt.ts /security-review. The lead plans: sec1 on claude, bug1 on codex, test1 on opencode. Workers in own worktrees: one window each for sec1, bug1 and test1. You approve, then merge: the lead asks which ones, the answer is 1 2 3, and the lead reports merged: sec1, test1." width="600">
+  <img src="https://raw.githubusercontent.com/Kvmyk/herdr-foreman/assets/how-a-task-runs.png" alt="An example run. One task: Harden @src/jwt.ts /security-review. The lead plans: sec1 on claude, bug1 on codex, test1 on opencode. Each worker in its own worktree: one window each for sec1, bug1 and test1. You approve, then merge: the lead asks which ones, the answer is 1 2 3, and the lead reports merged: sec1, test1." width="600">
 </p>
 
 1. The lead opens in a new tab, shows a plan, and starts each worker in a separate Git worktree and terminal pane or tab. Each worktree has its own branch and working folder.
