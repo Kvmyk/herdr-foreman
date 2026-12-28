@@ -89,7 +89,7 @@ test('a run without logs or approvals still gives a summary', () => {
 test('table cells cannot be broken by a pipe in a model name', () => {
   const r = run();
   r.workers[0].model = 'a|b';
-  assert.ok(formatShowMd(describe(r)).includes('a\|b'));
+  assert.ok(formatShowMd(describe(r)).includes('a\\|b'));
 });
 
 test('show --md goes to stdout only; it does not combine with --json', async () => {
@@ -116,9 +116,9 @@ test('a pipe in a worker name or model is escaped, so the table keeps its column
   r.workers[0].name = 'w|1';
   r.workers[0].model = 'a|b';
   const rows = formatShowMd(describe(r)).split('\n').filter((l) => l.startsWith('| w'));
-  assert.ok(rows[0].startsWith('| w\|1 | claude | a\|b |'), rows[0]);
+  assert.ok(rows[0].startsWith('| w\\|1 | claude | a\\|b |'), rows[0]);
   // six cells: the unescaped pipes are the six separators plus the two ends
-  assert.equal(rows[0].replace(/\\|/g, '').split('|').length, 8);
+  assert.equal(rows[0].replace(/\\\|/g, '').split('|').length, 8);
 });
 
 test('a run merged only on the run branch says it is not landed, without the branch name', () => {

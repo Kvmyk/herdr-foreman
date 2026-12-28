@@ -23,7 +23,7 @@ test('the Markdown table keeps the uncertainty column and the sample counts', ()
 test('no results gives one plain line; a pipe in a name cannot break a cell', () => {
   assert.match(formatStatsMd({}), /No results yet/);
   const md = formatStatsMd({ bugfix: [{ ...stats.bugfix[0], model: 'a|b' }] });
-  assert.ok(md.includes('a\|b'));
+  assert.ok(md.includes('a\\|b'));
 });
 
 test('journal stats --md prints Markdown even when output is piped; it does not combine with add or --json', async () => {
