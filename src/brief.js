@@ -62,7 +62,7 @@ export function briefSkills({ stacks, candidates, stats = {} }) {
   let length = 120;
   const build = () => nonEmpty({
     stacks,
-    candidates: items.map((c) => nonEmpty({ id: c.id, categories: c.categories, description: shorten(c.description, length), installed: c.installed, requires: c.requires })),
+    candidates: items.map((c) => nonEmpty({ id: c.id, categories: c.categories, description: shorten(c.description, length), installed: c.installed, update: c.update, requires: c.requires })),
     candidatesOmitted: candidates.length - items.length || null,
     stats: rows,
   });

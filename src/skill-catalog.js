@@ -18,6 +18,7 @@ export const SKILL_CATEGORIES = Object.freeze([
   'docs',
 ]);
 
+const DAY = 24 * 3600 * 1000;
 const MAX_DESCRIPTION = 120;
 const SHA1_HEX = /^[0-9a-f]{40}$/;
 const SKILL_ID = /^[a-z0-9][a-z0-9-]*$/;
@@ -239,24 +240,36 @@ export function loadCatalog({ file = null, readFile = null } = {}) {
 
 const CATALOG_URL = 'https://raw.githubusercontent.com/Kvmyk/herdr-foreman/main/knowledge/skill-stacks.json';
 
-// Bump revision when changing pins in knowledge/skill-stacks.json.
-// Only explicit refresh commands consult this cache. A catalog describes
-// proposed updates, never which versions a worker is allowed to use.
-export async function refreshCatalog(deps, builtin, online) {
+// The weekly workflow bumps revision when it changes pins in knowledge/skill-stacks.json;
+// bump it too when changing that file by hand, or no one gets the change.
+// A newer catalog only says what can be installed or updated. An installed
+// skill keeps the version its user accepted (see skill-commands.js).
+
+// The newest catalog on this computer: the built-in one or the last one fetched.
+export function localCatalog(deps, builtin = loadCatalog()) {
+  const out = { catalog: builtin, source: 'builtin', checkedAt: 0, warnings: [] };
   const file = deps.paths.skillCatalogCache;
-  const warnings = [];
-  let catalog = builtin;
-  let source = 'builtin';
+  if (!file) return out;
   try {
     const cache = loadCatalog({ file, readFile: deps.readFile });
-    if (cache.revision > catalog.revision) {
-      catalog = cache;
-      source = 'cache';
-    }
+    if (Number.isFinite(cache.fetchedAt)) out.checkedAt = cache.fetchedAt;
+    if (cache.revision > builtin.revision) Object.assign(out, { catalog: cache, source: 'cache' });
   } catch (err) {
-    if (err.code !== 'ENOENT') warnings.push('Ignoring unreadable or invalid skill catalog cache.');
+    if (err.code !== 'ENOENT') out.warnings.push('Ignoring unreadable or invalid skill catalog cache.');
   }
-  if (online) {
+  return out;
+}
+
+// The same after asking the repository for a newer one. daily: only when that
+// was not done in the last day, like the knowledge about agents.
+export async function refreshCatalog(deps, builtin, online, { daily = false } = {}) {
+  const file = deps.paths.skillCatalogCache;
+  const local = localCatalog(deps, builtin);
+  let { catalog, source } = local;
+  const { warnings } = local;
+  const now = deps.now();
+  const age = now - local.checkedAt;
+  if (online && file && !(daily && age >= 0 && age < DAY)) {
     try {
       const res = await deps.fetchImpl(CATALOG_URL, { signal: AbortSignal.timeout(8000), redirect: 'error' });
       if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -269,9 +282,10 @@ export async function refreshCatalog(deps, builtin, online) {
       }
       const text = Buffer.concat(chunks).toString('utf8');
       const remote = loadCatalog({ file: CATALOG_URL, readFile: () => text });
-      if (remote.revision > catalog.revision) {
-        deps.mkdir(path.dirname(file), { recursive: true });
-        (deps.writeRunFile ?? deps.writeFile)(file, text);
+      const newer = remote.revision > catalog.revision;
+      deps.mkdir(path.dirname(file), { recursive: true });
+      (deps.writeRunFile ?? deps.writeFile)(file, JSON.stringify({ ...(newer ? remote : catalog), fetchedAt: now }));
+      if (newer) {
         catalog = remote;
         source = 'remote';
       }

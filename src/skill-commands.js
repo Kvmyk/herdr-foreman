@@ -2,7 +2,7 @@
 // stack, the leader's brief), installing and removing catalog skills (skills
 // add, refresh, remove), and finding the ones named in spawn --skills.
 import path from 'node:path';
-import { loadCatalog, refreshCatalog, detectStacks, candidatesFor, getSkill, getStack } from './skill-catalog.js';
+import { loadCatalog, localCatalog, refreshCatalog, detectStacks, candidatesFor, getSkill, getStack } from './skill-catalog.js';
 import { createSkillStore } from './skill-store.js';
 import { createSkillAgents } from './skill-agents.js';
 import { listSkills, parseSkillRefs } from './skills.js';
@@ -76,19 +76,29 @@ export function formatStack(v, ui) {
   out.push('', ui.bold('Skills that fit'));
   const width = Math.max(...v.skills.map((s) => s.id.length));
   for (const s of v.skills) {
-    const state = s.installed ? (s.source === 'user' ? 'yours' : 'installed') : s.problem ? 'unusable' : '-';
+    const state = s.installed ? (s.source === 'user' ? 'yours' : s.update ? 'update' : 'installed') : s.problem ? 'unusable' : '-';
     out.push(`  ${s.id.padEnd(width)}  ${state.padEnd(9)}  ${s.categories.join(', ')}`, `  ${' '.repeat(width)}  ${ui.dim(s.description)}`);
     if (s.requires.length) out.push(`  ${' '.repeat(width)}  ${ui.dim(`needs ${s.requires.join(', ')}`)}`);
     if (s.problem) out.push(`  ${' '.repeat(width)}  ${s.problem}; install it again: foreman skills add ${s.id}`);
   }
   if (v.skills.some((s) => !s.installed && !s.problem)) out.push('', 'Install one with: foreman skills add <id>');
+  if (v.skills.some((s) => s.update)) out.push('', 'Installed skills marked "update" have a newer version. Review it with: foreman skills refresh');
+  if (v.warnings?.length) out.push('', ...v.warnings);
   return out.join('\n');
 }
 
 export function skillOps(deps) {
   const io = { paths: deps.paths, readFile: deps.readFile };
   const paths = { home: deps.paths.home ?? path.dirname(deps.paths.runs) };
-  const catalog = deps.skillCatalog ?? loadCatalog();
+  const builtin = deps.skillCatalog ?? loadCatalog();
+  let catalog = deps.skillCatalog ?? localCatalog(deps).catalog;
+  // Use the repository's catalog, asked for at most once a day. Returns warnings.
+  async function syncCatalog(online) {
+    if (deps.skillCatalog) return [];
+    const latest = await refreshCatalog(deps, builtin, online, { daily: true });
+    catalog = latest.catalog;
+    return latest.warnings;
+  }
   const openStore = () => deps.skillStore ?? createSkillStore({ paths, run: deps.run, env: deps.env });
   const openAgents = () => createSkillAgents({ paths, home: deps.homedir ?? null, env: deps.env });
   const listed = (cwd, repo) => listSkills({ cwd, repo, home: deps.homedir, env: deps.env, readdir: deps.readdir, readFile: deps.readFile, exists: deps.exists });
@@ -102,7 +112,8 @@ export function skillOps(deps) {
       const accepted = manifest.catalogEntry ?? entry;
       if (manifest.repo !== accepted.repo || manifest.path !== accepted.path) return { state: 'problem', reason: 'wrong skill source' };
       if (manifest.commit === accepted.commit && manifest.tree !== accepted.tree) return { state: 'problem', reason: 'wrong skill tree' };
-      return { state: 'ok', entry: accepted };
+      const update = manifest.tree !== entry.tree && !(accepted.revision >= catalog.revision);
+      return { state: 'ok', entry: accepted, update };
     }
     return checked.reason === 'it is not installed' ? { state: 'missing' } : { state: 'problem', reason: checked.reason };
   }
@@ -113,11 +124,11 @@ export function skillOps(deps) {
     const own = new Set(listed(repo, repo).filter((s) => s.kind === 'skill').map((s) => s.name));
     const stacks = detectStacks({ repo, readFile: deps.readFile, exists: deps.exists, readdir: deps.readdir, catalog });
     const skills = candidatesFor({ stacks, catalog }).map((c) => {
-      const { state, reason, entry } = inStore(store, getSkill(c.id, catalog));
+      const { state, reason, entry, update } = inStore(store, getSkill(c.id, catalog));
       if (entry) Object.assign(c, { note: entry.note, requires: entry.requires, description: entry.description, categories: entry.categories });
       // A damaged store copy is not usable, even when an agent has the skill too: spawn refuses it.
       const source = state === 'ok' ? 'foreman' : state === 'missing' && own.has(c.id) ? 'user' : null;
-      return { ...c, installed: source !== null, source, ...(state === 'problem' ? { problem: reason } : {}) };
+      return { ...c, installed: source !== null, source, ...(update ? { update } : {}), ...(state === 'problem' ? { problem: reason } : {}) };
     });
     return { stacks, skills };
   }
@@ -157,7 +168,7 @@ export function skillOps(deps) {
   async function refreshSkills({ id, ask, online = true }) {
     const store = openStore();
     const agents = openAgents();
-    const { catalog: latest, source, warnings } = await refreshCatalog(deps, catalog, online);
+    const { catalog: latest, source, warnings } = await refreshCatalog(deps, builtin, online);
     const results = [];
     for (const item of store.listInstalled()) {
       if (id && item.id !== id) continue;
@@ -204,17 +215,20 @@ export function skillOps(deps) {
 
   return {
     refreshSkills,
+    syncCatalog,
     fittingSkills: fitting,
-    skillStack({ repo, autoSkills = true }) {
+    async skillStack({ repo, autoSkills = true, online = true }) {
+      const warnings = await syncCatalog(online);
       const { stacks, skills } = fitting(repo);
-      return { stacks: stacks.map((id) => ({ id, label: getStack(id, catalog).label })), autoSkills, skills };
+      return { stacks: stacks.map((id) => ({ id, label: getStack(id, catalog).label })), autoSkills, skills, warnings };
     },
     // ask: awaited with the preview text; only true goes on. Returns null when declined.
-    async addSkill({ id, ask }) {
+    async addSkill({ id, ask, online = true }) {
+      await syncCatalog(online);
       const store = openStore();
-      const builtin = catalogEntry(id);
+      const listedEntry = catalogEntry(id);
       const accepted = store.verifySkill(id).manifest?.catalogEntry;
-      const entry = accepted?.revision > catalog.revision ? accepted : builtin;
+      const entry = accepted?.revision > catalog.revision ? accepted : listedEntry;
       return install({ entry, revision: entry.revision ?? catalog.revision, ask, store, agents: openAgents() });
     },
     removeSkill({ id }) {

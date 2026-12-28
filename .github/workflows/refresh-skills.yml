@@ -1,0 +1,130 @@
+name: Refresh skills
+
+# Same rhythm as refresh-knowledge.yml, but it never pushes to main: skills are
+# other people's instructions and scripts, so a person reviews each change.
+# refresh: new versions of the skills in the catalog, as a pull request. Needs
+# Settings > Actions > General > "Allow GitHub Actions to create and approve
+# pull requests".
+# discover: skills the catalog does not have, as one issue that is kept current.
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: refresh-skills
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: main
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+
+      - name: Check the skills for new versions
+        id: refresh
+        run: node scripts/refresh-skills.js --body "$RUNNER_TEMP/body.md"
+
+      - name: Test
+        if: steps.refresh.outputs.changed == 'true'
+        run: npm test
+
+      - name: Open or update the pull request
+        if: steps.refresh.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IDS: ${{ steps.refresh.outputs.ids }}
+          BRANCH: automation/refresh-skills
+        run: |
+          unexpected=$( (git diff --name-only; git ls-files --others --exclude-standard) | sort -u | grep -v -x -e knowledge/skill-stacks.json || true)
+          if [ -n "$unexpected" ]; then
+            echo "::error::Refusing to commit unexpected changes:"
+            echo "$unexpected"
+            exit 1
+          fi
+          title="chore(skills): update $IDS"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git add -- knowledge/skill-stacks.json
+          git commit -m "$title"
+          # The branch belongs to this workflow: each run replaces it.
+          git push --force origin "HEAD:refs/heads/$BRANCH"
+          number=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh pr edit "$number" --title "$title" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr create --head "$BRANCH" --base main --title "$title" --body-file "$RUNNER_TEMP/body.md"
+          fi
+
+      # Last, so the other skills still get their pull request.
+      - name: Report skills that could not be checked
+        if: steps.refresh.outputs.problems == 'true'
+        run: |
+          echo "::error::Some skills could not be checked; see the warnings of the first step."
+          exit 1
+
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      LABEL: skill-candidates
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+
+      # Only an issue this workflow opened: its text says what was reported before.
+      - name: Get the last report
+        run: |
+          gh api --method GET "repos/$GITHUB_REPOSITORY/issues" -f labels="$LABEL" -f state=all -f creator='github-actions[bot]' \
+            --jq '[.[] | select(.pull_request == null) | {number, state, body}][0] // {}' > "$RUNNER_TEMP/issue.json"
+
+      - name: Look for skills
+        id: find
+        run: node scripts/find-skills.js --previous "$RUNNER_TEMP/issue.json" --body "$RUNNER_TEMP/body.md" --comment "$RUNNER_TEMP/comment.md"
+
+      - name: Open or update the issue
+        env:
+          NEWS: ${{ steps.find.outputs.news }}
+        run: |
+          number=$(jq -r '.number // empty' "$RUNNER_TEMP/issue.json")
+          if [ -z "$number" ]; then
+            if [ "$NEWS" = true ]; then
+              gh label create "$LABEL" --force --color c5def5 --description "Skills the catalog could take, written by a workflow"
+              gh issue create --title "Skills to consider for the catalog" --label "$LABEL" --body-file "$RUNNER_TEMP/body.md"
+            fi
+            exit 0
+          fi
+          # Editing an issue notifies nobody, so news also goes into a comment.
+          # The edit is last: it marks the news as reported.
+          if [ "$NEWS" = true ]; then
+            gh issue comment "$number" --body-file "$RUNNER_TEMP/comment.md"
+            if [ "$(jq -r .state "$RUNNER_TEMP/issue.json")" = closed ]; then gh issue reopen "$number"; fi
+          fi
+          gh issue edit "$number" --body-file "$RUNNER_TEMP/body.md"
+
+      - name: Report repositories that could not be checked
+        if: steps.find.outputs.problems == 'true'
+        run: |
+          echo "::error::Some repositories could not be checked; see the warnings of the search step."
+          exit 1

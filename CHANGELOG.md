@@ -6,6 +6,18 @@ Convention: each release section starts with a highlight of 1-2 lines saying wha
 
 ## [Unreleased]
 
+The skills foreman offers stay up to date between releases, and each change to them is reviewed by a person first.
+
+### Added
+
+- A weekly workflow compares the skills in foreman's catalog with their own repositories and opens a pull request with the changes to review. Nothing reaches users before it is merged.
+- The same workflow keeps one issue with skills the catalog could take from the repositories it already uses, technologies that have no stack yet, and catalog skills that may be out of date. A person decides what goes in.
+- `foreman skills stack` and `foreman brief` mark installed skills that have a newer version. Installing it still takes your OK in `foreman skills refresh`.
+
+### Changed
+
+- `foreman skills stack`, `foreman skills add` and `foreman brief` use the newest catalog from the foreman repository, fetched at most once a day, so new skills no longer wait for a release. `"knowledgeUrl": false` turns the fetch off.
+
 ## [0.18.0] - 2026-12-28
 
 See what foreman does without installing anything: `foreman demo` plays a 30-second simulated run, and `foreman show --md` turns a real run into a summary you can paste.

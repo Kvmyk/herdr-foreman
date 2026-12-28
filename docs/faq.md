@@ -55,7 +55,7 @@ foreman's own commands never push and never open a pull request. That agents do 
 foreman does not send your code or your tasks anywhere. Your coding agents send what they read to their own providers, as they do when you use them yourself. foreman itself only downloads public data:
 
 - model facts (price, context size) from [models.dev](https://models.dev) and the knowledge file `knowledge/agents.json` from GitHub (`knowledgeUrl`), each at most once a day, or at once with `foreman knowledge refresh`;
-- the skill catalog `knowledge/skill-stacks.json` from GitHub, only when you run `foreman skills refresh` or `foreman knowledge refresh`;
+- the skill catalog `knowledge/skill-stacks.json` from GitHub, at most once a day when `foreman brief`, `foreman skills stack` or `foreman skills add` needs it, or at once with `foreman skills refresh` or `foreman knowledge refresh`;
 - the files of a skill from its GitHub repository, at the commit the catalog pins, only when you run `foreman skills add` or accept a skill update.
 
 `"knowledgeUrl": false` turns off the knowledge file and the skill catalog; models.dev is still read. foreman sends something only if you set it up yourself: `notifyCommand` runs your own command with the task name, the result and the names of workers that need you, for example to post a message to ntfy.sh (see [Files](reference.md#files)).

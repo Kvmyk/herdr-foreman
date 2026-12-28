@@ -51,7 +51,9 @@
   },
   "scripts": {
     "test": "node --test",
-    "refresh:knowledge": "node scripts/refresh-knowledge.js"
+    "refresh:knowledge": "node scripts/refresh-knowledge.js",
+    "refresh:skills": "node scripts/refresh-skills.js",
+    "find:skills": "node scripts/find-skills.js"
   },
   "engines": {
     "node": ">=20"

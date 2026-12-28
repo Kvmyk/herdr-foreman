@@ -40,30 +40,16 @@ function memfs(tree = {}) {
 
 const R = (p) => path.resolve('/', p);
 
-test('builtin knowledge/skill-stacks.json loads, passes validation, and matches exact hashes', () => {
+test('builtin knowledge/skill-stacks.json loads, passes validation, and has the curated skills', () => {
   const catalog = loadCatalog();
   assert.deepEqual(validateCatalog(catalog), []);
-  assert.equal(catalog.skills.length, 9);
   assert.deepEqual(catalog.stacks.map((s) => s.id), ['generic', 'web-ui', 'react', 'postgres']);
 
-  const expected = {
-    'systematic-debugging': ['522986dabe61efd8bee711a6ffe30df679cf6195', '3b1676fa82dd5df1bf484191646c6a80274ff1be'],
-    'test-driven-development': ['522986dabe61efd8bee711a6ffe30df679cf6195', '847144cf0824095922c0d4875648b9fa74877e1a'],
-    'karpathy-guidelines': ['2c606141936f1eeef17fa3043a72095b4765b9c2', 'e119339197d600aa39a24fd7a95c946800c9c949'],
-    'frontend-design': ['719bc4d770751e89b8937629f83a2f87bcdef070', 'd79e2a5bb4df4a386c2adcdd9ab8709bba28c3f6'],
-    'webapp-testing': ['719bc4d770751e89b8937629f83a2f87bcdef070', '5ffb7dc66b9fd4c25c3e400a4c00da99a349b714'],
-    'vercel-react-best-practices': ['18e8440f8e9eebe072fe1617bf19af957e942a97', 'a77b7afc12ff3069c9742c7e821e03657c1ebd39'],
-    'web-design-guidelines': ['18e8440f8e9eebe072fe1617bf19af957e942a97', '8ff770c9b25b9fdb5a97503fc98d86b723813031'],
-    'supabase-postgres-best-practices': ['c9be0e931b7930f7d02126d04774d904c381e7d7', '27bde25111c4cd5e6f803fc9db5fbffe27bb26cf'],
-    'sharp-edges': ['c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5', '20a6ad897a443d62c82c3a3e13e6185612fdfbf0'],
-  };
-  for (const [id, [commit, tree]] of Object.entries(expected)) {
-    const s = getSkill(id, catalog);
-    assert.ok(s, `missing ${id}`);
-    assert.equal(s.commit, commit);
-    assert.equal(s.tree, tree);
-    assert.ok(s.description.length > 0 && s.description.length <= 120);
-  }
+  // Not their commits: the weekly refresh changes those, and the next test checks their form.
+  assert.deepEqual(catalog.skills.map((s) => s.id), [
+    'systematic-debugging', 'test-driven-development', 'karpathy-guidelines', 'frontend-design', 'webapp-testing',
+    'vercel-react-best-practices', 'web-design-guidelines', 'supabase-postgres-best-practices', 'sharp-edges',
+  ]);
   assert.deepEqual(getSkill('webapp-testing').requires, ['Python', 'Playwright']);
   assert.match(getSkill('systematic-debugging').note, /Do not ask the user/);
   assert.match(getSkill('test-driven-development').note, /skip missing Superpowers/);
