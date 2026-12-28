@@ -43,8 +43,12 @@
     "recipes",
     "plugin",
     "app",
-    "herdr-plugin.toml"
+    "herdr-plugin.toml",
+    "DATA-SOURCES.md"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "test": "node --test",
     "refresh:knowledge": "node scripts/refresh-knowledge.js"
