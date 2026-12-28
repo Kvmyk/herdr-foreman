@@ -53,7 +53,10 @@ jobs:
   # Publishes to npm with trusted publishing (OIDC): no token is stored here.
   # It runs only when the repository variable NPM_PUBLISH is "true", so a
   # release does not fail before the maintainer has set npm up. The steps are
-  # in .foreman/npm-setup.md; npm needs Node 22.14 or newer and npm 11.5.1 or newer.
+  # To turn it on: on npmjs.com add a trusted publisher for this repository and the
+  # workflow file release.yml (package settings, Trusted Publisher, GitHub Actions),
+  # then set the repository variable NPM_PUBLISH to true. npm needs Node 22.14 or
+  # newer and npm 11.5.1 or newer; the steps below take care of both.
   publish:
     needs: release
     if: ${{ vars.NPM_PUBLISH == 'true' }}
