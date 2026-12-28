@@ -28,6 +28,9 @@ import { setupSettings, prepareWorktrees, formatSetup as formatWorktreeSetup } f
 import { afterWait, afterMerge, afterLand, afterCleanup } from './history.js';
 import { takePrefs } from './start-prefs.js';
 import { runAsk } from './ask.js';
+import { findRecipes } from './recipes.js';
+import { formatStatsMd } from './summary.js';
+import { runDemo } from './demo.js';
 import { ensureLauncher, runLauncher, stopLauncher, LAUNCHER_NAME } from './launcher.js';
 import { createInterface } from 'node:readline';
 import path from 'node:path';
@@ -53,8 +56,8 @@ Start a task (in your project's git folder):
   foreman --backend app|herdr ...      start in the Herdr app or in herdr (default: where you run it)
 
 Set up and check:
-  setup                                check herdr, git and your agents, add the shortcut, say what
-                                       to do next (doctor does the same)
+  demo                                 a 30-second simulated run, nothing installed or paid: see what foreman does
+  setup                                check herdr, git and your agents, add the shortcut (doctor: same)
   agents                               agents installed here: signed in? which models?
   config                               the settings in use, and where foreman keeps its files
   skills                               skills and agent commands you can point at in a task with /name
@@ -114,12 +117,13 @@ The leader's subcommands:
   respawn --task <slug> <name>[=<kind>[:<model>]]
                                        restart a worker that stopped, in its own worktree
   journal add <file.json>              record how each worker did
-  journal stats                        results per category and agent
+  journal stats [--md]                 results per category and agent; --md is a table to paste
   knowledge show|stale                 what foreman knows about agents and stale model families
   knowledge refresh [--yes]            fetch knowledge now and run skills refresh
   knowledge validate <file>            check a knowledge file (exits 1 when it is invalid)
 
 For you:
+  demo [--fast]                        a 30-second simulated run in this terminal; needs no herdr, agent or git
   agents                               agents installed here: signed in? which models?
   setup                                check herdr, git and your agents, add the herdr shortcut
   doctor                               the same checks as setup
@@ -142,7 +146,8 @@ For you:
   shell-hook [on|off]                  Windows: whether your PowerShell profile tells the Herdr app
                                        about cd; on adds a few marked lines (backed up), off removes them
   runs                                 earlier and current runs: phase, branch, workers, cost
-  show --task <slug>                   one run: the task, workers, reports, tokens and estimated cost
+  show --task <slug> [--md]            one run: the task, workers, reports, tokens and estimated cost;
+                                       --md is a summary to paste (no paths or task text)
   watch --task <slug> [--interval seconds]
                                        what each worker is doing, refreshed until all have finished
   diff --task <slug> [--stat] [<worker>]
@@ -173,12 +178,13 @@ const COMMANDS = {
   prompt: { flags: { '--task': true, '--backend': true, '--json': false }, required: ['--task'], positionals: (p) => p.length === 2 },
   read: { flags: { '--task': true, '--backend': true, '--lines': true }, required: ['--task'], positionals: (p) => p.length === 1 },
   keys: { flags: { '--task': true, '--backend': true, '--json': false }, required: ['--task'], positionals: (p) => p.length >= 2 },
-  journal: { flags: { '--json': false }, positionals: (p) => (p[0] === 'add' && p.length === 2) || (p[0] === 'stats' && p.length === 1) },
+  journal: { flags: { '--json': false, '--md': false }, positionals: (p, flags) => (p[0] === 'add' && p.length === 2 && !flags['--md']) || (p[0] === 'stats' && p.length === 1) },
   knowledge: { flags: { '--json': false, '--yes': false }, positionals: (p, flags) => p[0] === 'refresh' ? p.length === 1
     : !flags['--yes'] && ((['show', 'stale'].includes(p[0]) && p.length === 1) || (p[0] === 'validate' && p.length === 2)) },
   watch: { flags: { '--task': true, '--interval': true }, required: ['--task'], positionals: (p) => p.length === 0 },
   config: { flags: { '--json': false }, positionals: (p) => p.length === 0 },
   help: { flags: {}, positionals: (p) => p.length === 0 || (p.length === 1 && p[0] === 'leader') },
+  demo: { flags: { '--fast': false }, positionals: (p) => p.length === 0 },
   setup: { flags: { '--json': false, '--quiet': false, '--postinstall': false }, positionals: (p) => p.length === 0 },
   doctor: { flags: { '--json': false, '--clear-start-failure': true }, positionals: (p) => p.length === 0 },
   // No words after them, so "new login page" and "launcher is slow" are still tasks.
@@ -388,6 +394,7 @@ function defaultOps(deps) {
         modelsDev: know.modelsDev,
         stats: computeStats(journal),
         skills,
+        recipes: findRecipes({ repo: repo ?? deps.cwd, configFile: deps.paths.config, readdir: deps.readdir, readFile: deps.readFile }),
         config: cfg,
         warnings,
         repoDirty,
@@ -657,6 +664,8 @@ export async function main(argv, deps) {
       case 'help':
         stdout.write(r.positionals[0] === 'leader' ? LEADER_HELP : HELP);
         return 0;
+      case 'demo':
+        return await runDemo({ stdout, env: deps.env, fast: Boolean(r.flags['--fast']), sleep: deps.sleep });
       case 'new':
         return await (deps.ask ?? runAsk)({ deps, main, stdin: deps.stdin ?? process.stdin });
       case 'launcher': {
@@ -843,6 +852,11 @@ export async function main(argv, deps) {
           }
           const n = appendEntries(await ops.withUsage?.(entries) ?? entries, { path: deps.paths.journal, appendFile: deps.appendFile, categories: builtinKnowledge().categories, now: deps.now?.() });
           print({ added: n }, (v) => stdout.write(`added ${v.added} journal entries\n`));
+          return 0;
+        }
+        if (r.flags['--md'] && r.flags['--json']) throw fail('USAGE', 'foreman journal stats: --md and --json are two formats; use one');
+        if (r.flags['--md']) {
+          stdout.write(formatStatsMd(computeStats(readEntries({ path: deps.paths.journal, readFile: deps.readFile }))));
           return 0;
         }
         print(computeStats(readEntries({ path: deps.paths.journal, readFile: deps.readFile })), forPerson((v) => stdout.write(`${fmt.formatStats(v, ui)}\n`)));

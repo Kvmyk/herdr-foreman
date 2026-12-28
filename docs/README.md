@@ -2,7 +2,8 @@
 
 ## For users
 
-- [README](../README.md): quickstart, how a run works, safety
+- [Quickstart](../README.md#quickstart) to try the demo or run a first task
+- [How a task runs](../README.md#how-a-task-runs) and [Safety](../README.md#safety)
 - [Examples](examples.md): tasks to copy
 - [FAQ](faq.md)
 - [Troubleshooting](troubleshooting.md)

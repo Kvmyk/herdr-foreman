@@ -11,6 +11,7 @@ import { INSTRUCTIONS_PATH } from './start.js';
 import { resumeNotes, workerHandoff, resumeFile, buildResumePrompt, respawnWorker, RESPAWN_SPEC } from './resume.js';
 import { listRuns, loadRun, needRun as findRun, runFile, saveRun, updateApproval, startDispatch, recordPrompt } from './runs.js';
 import { loadKnowledge } from './knowledge.js';
+import { formatShowMd } from './summary.js';
 import { summarizeRuns, describeRun, formatRuns, formatShow, updateRun, phaseOf, readTask } from './history.js';
 import { runUsage, usageForEntries } from './usage.js';
 import { runDiff, formatDiff } from './diff.js';
@@ -26,7 +27,7 @@ export const RUN_COMMANDS = {
   dispatch: { flags: { '--task': true, '--json': false }, required: ['--task'], positionals: (p) => p.length === 3 },
   diagnose: { flags: { '--task': true, '--argv': true, '--json': false }, required: ['--task', '--argv'], positionals: (p) => p.length === 0 },
   runs: { flags: { '--json': false }, positionals: (p) => p.length === 0 },
-  show: { flags: { '--task': true, '--json': false }, required: ['--task'], positionals: (p) => p.length === 0 },
+  show: { flags: { '--task': true, '--json': false, '--md': false, '--with-task': false }, required: ['--task'], positionals: (p) => p.length === 0 },
   diff: { flags: { '--task': true, '--stat': false, '--json': false }, required: ['--task'], positionals: (p) => p.length <= 1 },
   resume: { flags: { '--task': true, '--json': false }, required: ['--task'], positionals: (p) => p.length === 0 },
   respawn: {
@@ -264,6 +265,12 @@ export async function runCommand(r, { ops, print, stdout, ui }) {
       print(await ops.runs(), (v) => stdout.write(formatRuns(v, ui)));
       return 0;
     case 'show':
+      if (r.flags['--md'] && r.flags['--json']) throw fail('USAGE', 'foreman show: --md and --json are two formats; use one');
+      if (r.flags['--with-task'] && !r.flags['--md']) throw fail('USAGE', 'foreman show: --with-task goes with --md');
+      if (r.flags['--md']) {
+        stdout.write(formatShowMd(await ops.show({ task }), { withTask: Boolean(r.flags['--with-task']) }));
+        return 0;
+      }
       print(await ops.show({ task }), (v) => stdout.write(formatShow(v, ui)));
       return 0;
     case 'diff':

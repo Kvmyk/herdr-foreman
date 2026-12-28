@@ -6,16 +6,19 @@ The details behind the [README](../README.md) (`foreman --help` shows the comman
 
 - [Supported agents](#supported-agents)
 - [Subcommands](#subcommands)
+- [Describing a task](#describing-a-task)
 - [Files](#files)
+- [Recipes](#recipes)
 - [Settings (config.json)](#settings-configjson)
 - [Advanced install](#advanced-install-as-a-command-or-set-up-by-hand)
 - [Herdr app: prompt details and what setup changes](#herdr-app-prompt-details-and-what-setup-changes)
+- [Using the phone app](#using-the-phone-app)
 - [Token use](#token-use)
 - [Keeping the knowledge up to date](#keeping-the-knowledge-up-to-date)
 
 ## Supported agents
 
-What foreman knows per agent kind (`src/inventory/kinds.js`). An agent must be installed; one that is not ready is left out, with the reason. Auto-mode flags and their risks are in [Safety](../README.md#safety).
+What foreman knows per agent kind (`src/inventory/kinds.js`). An agent must be installed; one that is not ready is left out, with the reason. See [agent permissions in auto mode](#agent-permissions-in-auto-mode) and [Safety](../README.md#safety).
 
 | Kind | Ready when | Model choice | `--effort` | Auto mode |
 |---|---|---|---|---|
@@ -31,6 +34,23 @@ What foreman knows per agent kind (`src/inventory/kinds.js`). An agent must be i
 
 Other kinds herdr can start (`cursor`, `devin`, `cline`, `omp`, `mastracode`, `copilot`, `kimi`, `kiro`, `droid`, `amp`, `grok`, `hermes`, `kilo`, `qodercli`, `qwen`, `letta`, `maki`, `muse`) show as `unknown` when installed: foreman has no sign-in check, model flag or auto mode for them.
 
+### Agent permissions in auto mode
+
+Choosing automatic answers in the prompt or passing `--auto` when starting workers changes the agent flags. All workers get a Git push guard. If you choose auto mode before the lead starts, these flags apply to the lead too. The lead runs in your checkout without the worker push guard.
+
+| Agent | Flags and behavior in auto mode |
+|---|---|
+| Claude Code | `--permission-mode auto` and `--disallowedTools 'Bash(git push:*),Bash(gh:*)'`. The deny rules match command prefixes. |
+| Codex on macOS and Linux | `--ask-for-approval never --sandbox workspace-write`. Foreman adds the repository's Git directory to the worker's writable paths. |
+| Codex on Windows | `--dangerously-bypass-approvals-and-sandbox` disables both approval prompts and the sandbox. |
+| agy | `--dangerously-skip-permissions` skips permission prompts. |
+| OpenCode | `--auto` |
+| Gemini CLI | `--approval-mode yolo` |
+| Pi | Pi runs tools without permission prompts in either mode. `--approve` trusts the project-local `.pi` files. |
+| Other agents | Foreman uses the agent's usual permission behavior. |
+
+Foreman answers folder-trust questions for its own worker worktrees in either mode. In auto mode it also handles recognized permission and update dialogs at startup. Otherwise the lead passes worker questions to you.
+
 ## Subcommands
 
 | Command | What it does |
@@ -42,18 +62,19 @@ Other kinds herdr can start (`cursor`, `devin`, `cline`, `omp`, `mastracode`, `c
 | `foreman status --task <slug> [--json]` | Changes, commits and reports per worker |
 | `foreman watch --task <slug> [--interval seconds]` | `status`, refreshed until every worker has finished or you press Ctrl+C; a header shows the task, how many workers have finished, the run's age and the time of the last refresh, and a bell rings at the end |
 | `foreman merge --task <slug> [--only a,b] [--json]` | Collect committed work on the run branch |
-| `foreman land --task <slug> [--title <summary>]` | Merge the run branch into your current branch as `Merge <type>/<name>: <summary>` (refuses with uncommitted changes). When the run has a `--base` branch that is not checked out, `land` updates that branch in a temporary worktree and leaves your checkout alone; it refuses on a conflict and changes nothing |
+| `foreman land --task <slug> [--title <summary>]` | Merge the run branch into the target branch. See [Landing a run](#landing-a-run) for approval, uncommitted changes, and the target branch. |
 | `foreman cleanup --task <slug> [--delete-branch]` | Close worker panes, remove worktrees and worker branches |
 | `foreman cleanup [--all]` | List runs left behind (open workers, worktrees); `--all` cleans them. Panes are closed only if they still host that worker or work inside its worktree |
 | `foreman prompt --task <slug> <name> "<text>"` | Send an agent a message |
 | `foreman read --task <slug> <name> [--lines n]` | Print what an agent's pane shows (`n` lines of history too) |
 | `foreman keys --task <slug> <name> <key>...` | Press keys in an agent's pane: `enter`, `esc`, `up`, `down`, `1`, ... `prompt`, `read` and `keys` also take `--backend app\|herdr` |
 | `foreman close-leader` | Close the calling leader's pane; the leader's last step when you agree |
-| `foreman journal add <file.json>` / `foreman journal stats` | Record and view results per category and agent |
+| `foreman journal add <file.json>` / `foreman journal stats [--md]` | Record and view results per category and agent; `--md` prints Markdown tables with the uncertainty column and no task text, to paste into a discussion |
 | `foreman knowledge show\|refresh\|stale [--json]` | What foreman knows about agents: where it came from, its date, stale model families; `refresh` fetches it now |
 | `foreman knowledge validate <file>` | Check a knowledge file; exits 1 when it is invalid |
 | `foreman runs [--json]` | Earlier and current runs: phase, branch, workers, estimated cost |
 | `foreman show --task <slug> [--json]` | One run: the task, workers, reports, tokens and estimated cost (claude and codex logs) |
+| `foreman show --task <slug> --md [--with-task]` | The same run as a Markdown summary to paste into a pull request or a post: agents, models, times, tokens, estimated cost, how many proposals were made, approved and rejected, and the outcome. By default it has no path, repository name, branch, run name or task text; `--with-task` adds the first line of the task. Written to standard output only; not combined with `--json` |
 | `foreman diff --task <slug> [--stat] [<worker>]` | What the run, or one worker, changed against its base; check it before `land` |
 | `foreman resume --task <slug>` | Start a new leader that continues an interrupted run from its record and reports |
 | `foreman respawn --task <slug> <name>[=<kind>[:<model>]]` | Restart a worker that stopped, in its existing worktree, optionally with another agent |
@@ -71,6 +92,20 @@ Other kinds herdr can start (`cursor`, `devin`, `cline`, `omp`, `mastracode`, `c
 | `foreman shell-hook [on\|off] [--json]` | Windows: whether your PowerShell profile tells the Herdr app about `cd`; `on` adds a marked block (the old profile is saved as `profile.ps1.foreman-backup`), `off` removes it. Never added by setup on its own. See [Windows and PowerShell](windows.md#the-desktop-prompt-shows-an-old-folder-after-cd) |
 | `foreman doctor [--clear-start-failure <kind>] [--json]` | The same checks as `foreman setup`. `--clear-start-failure` only forgets the recorded failed start of one agent, so the leader can use it again |
 | `foreman config [--json]` / `foreman --version` | The settings in use with their defaults and file paths; the installed version |
+
+### Landing a run
+
+The lead agent is instructed to ask before calling `foreman land`. The command attempts the merge when you call it directly, without checking the approvals recorded by `foreman checkpoint`. The `foreman dispatch` command checks approval of individual proposals for the specified worker.
+
+By default, `land` merges into the current branch. It uses `Merge <type>/<name>` as the commit message and appends `: <summary>` if you give it a title. When the run has a `--base` branch other than the one in your current checkout, `land` tries the merge in a temporary worktree for that branch and leaves your checkout alone. On conflict, that branch is unchanged.
+
+When merging into your checkout, `land` checks uncommitted changes to tracked files and skips untracked files in that check. If it finds changes that match the run's starting snapshot, it commits them and then attempts the merge. If there are tracked changes and the snapshot is missing or differs, it asks you to commit or stash them first.
+
+### Describing a task
+
+Use `@path` to name a file. Foreman checks that the file exists and warns you about uncommitted changes to it. You can also paste links to issues or docs.
+
+In the terminal prompt, paste multiple lines and finish with an empty line or `Ctrl+D`. To write the task in an editor, type `e`. Foreman uses `$VISUAL` or `$EDITOR` when set and supports Notepad on Windows. Outside the prompt, use `foreman -f task.md` or pipe text in with `cat task.md | foreman`.
 
 In a task, `/name` (at the start or after a space) that matches a listed skill or command is passed to the leader with its agent, kind and path, and the leader tells workers to use it; other slashes are plain text, and `/leader`, `/branch`, `/auto` and `/uncommitted` on a line of their own stay settings. In `foreman new`, Tab completes `/name` and `@path`, and `/skills` on a line of its own lists what is available.
 
@@ -121,9 +156,22 @@ Everything lives in `~/.herdr-foreman/` (set `FOREMAN_HOME` to move it):
 | `journal.jsonl` | Your results |
 | `worktrees/` | Worker worktrees, outside your repository |
 | `runs/` | One record per task, plus worker reports |
+| `recipes/` | Optional: your own task recipes, see [Recipes](#recipes) |
 | `skills/` | Catalog skills you installed, with a hash of every file |
 | `skill-catalog-cache.json` | Latest validated update catalog. The installed skill keeps its accepted version independently. |
 | `skill-copies.json` | The copies `foreman skills add` made in your agents' folders, so `remove` can undo them |
+
+## Recipes
+
+A recipe is a short Markdown file for a task that comes back: when it applies, the parts and their roles, the checks to run, and when to ask you. `foreman brief` lists the recipes it found, each with its name, where it comes from and its path, so the leader reads the right file however foreman was installed (plugin, npm or a clone). The leader starts the plan from a recipe that fits and says so; you still approve as in every run.
+
+Foreman looks in three places. A recipe with the same file name in an earlier place hides the later ones:
+
+1. `.foreman-recipes/` in the repository (`source: repo`)
+2. `recipes/` next to `config.json` (`source: user`; `foreman config` names the folder)
+3. `recipes/` in foreman's own folder (`source: built-in`)
+
+Five come with foreman: `security-review`, `bug-hunt`, `docs-pass`, `dependency-update` and `release-check`. To change one for a single repository, copy it to `.foreman-recipes/` under the same name and edit it. To write your own, add a `.md` file: a first line `# Title`, then a one-line description, and the lines `When:`, `Parts:`, `Check:` and `Ask you:`. Keep it short; the leader reads it in full.
 
 ## Settings (config.json)
 
@@ -175,12 +223,16 @@ It never replaces a key you bound yourself to `herdr-foreman.start`. herdr runs 
 
 ## Herdr app: prompt details and what setup changes
 
+![Desktop prompt with the current project, file and skill suggestions, and run settings](https://raw.githubusercontent.com/Kvmyk/herdr-foreman/assets/desktop-prompt.png)
+
+- **Writing a task.** `Enter` adds a line. Click **Start** or press `Ctrl+Enter` (`Cmd+Enter` on Mac) to start. `Esc` saves your draft for the next time you open the prompt. Type `@` for file suggestions or `/` for skill and command suggestions. Tab fills in a suggestion.
+- **While workers run.** The app marks a worker that needs attention in the tab title and can bring that tab forward.
 - **Desktop prompt, below the box:** your last tasks (click one to reuse it) and two options, "Workers answer permission questions automatically" and "Include uncommitted changes". They answer in advance what the leader would otherwise ask you (they pass `--auto-answer` and `--include-uncommitted` to foreman); click anywhere on a row, or press Space or Enter on it, to switch it.
 - **Desktop prompt, the two pills at the top:** click `leader` to pick another ready agent for this task, and `branch` to pick the branch the run starts from and lands on. They pass `--leader <kind>` and `--base <branch>`; without a choice foreman uses the `leader` of `config.json` and your current branch.
 - **Terminal prompt:** it shows the same four settings in one line. Before you type the task, change them with a command on a line of its own: `/leader <kind>`, `/branch <name>`, `/auto` and `/uncommitted` (the last two switch on and off); the settings line is printed again after each change.
 - **Desktop prompt, problems:** if the folder is not a git repository, there is no terminal to take the folder from, or foreman moved, the prompt says so in red and Start stays dimmed. A toast says "Starting: ..." when the foreman tab opens; the tab then reports how the start ended (done, or error with the reason) on every Herdr client.
 
-What setup changes, checked first and never forced:
+Setup checks the app folder before it makes changes. The default is `~/.config/herdr-app`, or `%USERPROFILE%\.config\herdr-app` on Windows. Set `$HERDR_APP_HOME` to use another folder.
 
 - `mods/foreman/` in the app folder: the prompt. Its `main.js` starts with a `foreman-managed` line holding the version and a hash. The mod is checked with `herdr-app check` before it is written. A newer foreman updates it; a file you edited, or a `mods/foreman` that is not foreman's, is left alone and setup says so.
 - one line in `keys.json`, `"ctrl-shift-y": "mod.open:foreman"` (the first of `ctrl-shift-y`, `ctrl-alt-shift-f`, `ctrl-shift-f10` that you have not bound). Your old keys are saved as `keys.json.foreman-backup`, and if the app rejects the new file (`keys.error`) your keys are put back. A missing or invalid `keys.json` is never created or replaced; open the app once and type `foreman setup` again.
@@ -189,6 +241,15 @@ What setup changes, checked first and never forced:
 Setup reruns quietly whenever herdr starts. `"autoSetup": false` in `~/.herdr-foreman/config.json` (or `FOREMAN_NO_SETUP=1`) stops that; `foreman setup` still works. To remove foreman from the app, delete `mods/foreman` and that line.
 
 The prompt starts foreman as `node <foreman>/bin/foreman.js --backend app -- "<task>"` in a terminal tab of the app, in the folder of the focused terminal.
+
+## Using the phone app
+
+The [Herdr phone app](https://herdr.dev/mobile/) connects over SSH to herdr-core on your computer. Install foreman on that computer and use the desktop app or a running herdr-core server for the runs you want to see in the phone Inbox.
+
+- During `foreman setup`, answer `y` when asked about the phone launcher. You can also run `foreman launcher on` or turn on **Phone launcher** in the desktop prompt. In the Inbox, open `foreman: new task`, paste or dictate the task, and send it. Use the numbered menu to pick the project or change run settings. The project list can include repositories from the app's spaces before their first run. The launcher waits for the next task and `foreman launcher off` closes it.
+- You can also open a terminal on that computer from the phone and run `foreman new` to enter the task there.
+- Reply to questions in the lead agent's terminal. The lead identifies the worker and passes on replies such as `1` or `yes`.
+- The phone shows banners while the app is open. For a separate notification, set `notifyCommand` in [config.json](#settings-configjson). Foreman can put workers on separate tabs on narrow terminals and shorten output to fit.
 
 ## Token use
 

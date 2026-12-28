@@ -6,6 +6,23 @@ Convention: each release section starts with a highlight of 1-2 lines saying wha
 
 ## [Unreleased]
 
+See what foreman does without installing anything: `foreman demo` plays a 30-second simulated run, and `foreman show --md` turns a real run into a summary you can paste.
+
+### Added
+
+- `foreman demo [--fast]` plays a simulated run in the terminal: the task, the brief, the plan, the workers, a numbered list of proposals, your answer and the merge question. It starts no agent and needs no herdr, git repository, network or write access, so `npx github:Kvmyk/herdr-foreman demo` needs only Node and Git on the machine. It keeps to `NO_COLOR`, stays within narrow terminals, prints without delays or cursor codes when its output is not a terminal, and Ctrl+C stops it cleanly.
+- `foreman show --task <slug> --md` prints a Markdown summary of a run: agents, models, times, tokens, the cost estimate (labelled as an estimate), how many proposals were made, approved and rejected, and the outcome. By default it has no path, repository name, branch, run name or task text; `--with-task` adds the first line of the task. `foreman show --json` now also has the proposal counts.
+- `foreman journal stats --md` prints your results per category and agent as Markdown tables, with the uncertainty column and no task text.
+- Five recipes come with foreman: security review, bug hunt, docs pass, dependency update and release check. `foreman brief` lists every recipe it finds with its path (the repository's `.foreman-recipes/`, then `recipes/` next to `config.json`, then the built-in ones), so the leader finds them however foreman was installed; yours replace built-in ones of the same name.
+- The release workflow can publish the package to npm with trusted publishing and provenance. It runs only when the repository variable `NPM_PUBLISH` is `true`; `publishConfig` makes the package public and `DATA-SOURCES.md` is part of it.
+
+### Changed
+
+- The install scripts now check that npm is installed and that its global folder can be found before they run setup, and say what to do when either is missing.
+- The README is shorter: the auto-mode flags, the landing rules and the phone details moved to the reference.
+- The README, the reference and the FAQ now say exactly what software enforces, what is only an instruction to the agents, and what foreman downloads.
+- The Herdr desktop prompt shows the new foreman logo: a dark helmet on a yellow tile, with wider gaps between the ribs so they stay open at small sizes. `foreman setup` replaces the old `logo.svg` when it updates the mod.
+
 ## [0.17.1] - 2026-12-28
 
 The effort you or the leader choose for a worker now also reaches Codex and pi.
