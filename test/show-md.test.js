@@ -110,3 +110,21 @@ test('show --md goes to stdout only; it does not combine with --json', async () 
   assert.match(err, /--md/);
   assert.equal(await main(['show', '--task', 'fix-login', '--with-task'], deps), 2);
 });
+
+test('a pipe in a worker name or model is escaped, so the table keeps its columns', () => {
+  const r = run();
+  r.workers[0].name = 'w|1';
+  r.workers[0].model = 'a|b';
+  const rows = formatShowMd(describe(r)).split('\n').filter((l) => l.startsWith('| w'));
+  assert.ok(rows[0].startsWith('| w\|1 | claude | a\|b |'), rows[0]);
+  // six cells: the unescaped pipes are the six separators plus the two ends
+  assert.equal(rows[0].replace(/\\|/g, '').split('|').length, 8);
+});
+
+test('a run merged only on the run branch says it is not landed, without the branch name', () => {
+  const md = formatShowMd(describe(run({ phase: 'merged', outcome: undefined, landedAt: undefined })));
+  assert.match(md, /Outcome: merged on the run branch, not landed yet/);
+  assert.ok(!md.includes('fix/login-token'));
+  assert.match(formatShowMd(describe(run())), /Outcome: landed/);
+  assert.doesNotMatch(formatShowMd(describe(run())), /not landed/);
+});

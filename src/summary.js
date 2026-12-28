@@ -6,13 +6,21 @@ import { dur } from './format.js';
 import { formatTokens, costText } from './usage.js';
 import { phaseText } from './history.js';
 
-const cell = (text) => String(text ?? '').replace(/\|/g, '\|').replace(/\r?\n/g, ' ');
+const cell = (text) => String(text ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 const seconds = (from, to) => {
   const a = Date.parse(from);
   const b = Date.parse(to);
   return Number.isFinite(a) && Number.isFinite(b) && b >= a ? Math.round((b - a) / 1000) : null;
 };
 const when = (s) => (s ? `${s.slice(0, 16).replace('T', ' ')} UTC` : null);
+
+// "merged" alone reads as if the work were on your branch; it is on the run branch until you land it.
+function outcomeText(d) {
+  if (d.outcome === 'landed' || d.landedAt) return phaseText(d.phase, d.outcome);
+  if (d.outcome === 'branch-kept') return 'not landed: the work was left on the run branch';
+  if (d.phase === 'merged') return 'merged on the run branch, not landed yet';
+  return phaseText(d.phase, d.outcome);
+}
 
 function costCell(u) {
   if (!u || !u.total) return 'unknown';
@@ -25,7 +33,7 @@ export function formatShowMd(d, { withTask = false } = {}) {
   const duration = seconds(d.createdAt, d.landedAt ?? d.updatedAt);
   const out = ['## foreman run summary', ''];
   if (withTask && d.text) out.push(`- Task: ${d.text.split(/\r?\n/)[0].slice(0, 200)}`);
-  out.push(`- Outcome: ${phaseText(d.phase, d.outcome)}`);
+  out.push(`- Outcome: ${outcomeText(d)}`);
   if (d.createdAt) out.push(`- Started: ${when(d.createdAt)}`);
   if (duration !== null) out.push(`- Duration: ${dur(duration)}`);
   if (a.proposed) {
