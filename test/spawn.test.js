@@ -317,6 +317,28 @@ test('effort is passed where supported and warned about elsewhere', async () => 
   assert.ok(warnings.some((w) => /opencode/.test(w) && /effort/.test(w)));
 });
 
+test('codex and pi get their effort, with and without a model and with --auto', async () => {
+  const f = fakes();
+  const { warnings, workers } = await call(f, { specs: ['x=codex', 'y=codex:gpt-5.5', 'p=pi', 'q=pi:google/gemini-3.5-flash'], effort: 'low' });
+  const args = Object.fromEntries(f.log.filter(([k]) => k === 'start').map(([, o]) => [o.name, o.args]));
+  assert.deepEqual(args, {
+    x: ['-c', 'model_reasoning_effort=low'],
+    y: ['-m', 'gpt-5.5', '-c', 'model_reasoning_effort=low'],
+    p: ['--thinking', 'low'],
+    q: ['--model', 'google/gemini-3.5-flash', '--thinking', 'low'],
+  });
+  assert.ok(!warnings.some((w) => /effort/.test(w)), warnings.join('; '));
+  assert.equal(workers.length, 4);
+
+  const g = fakes();
+  const auto = await call(g, { specs: ['x=codex:gpt-5.5', 'p=pi'], effort: 'high', auto: true });
+  const a = Object.fromEntries(g.log.filter(([k]) => k === 'start').map(([, o]) => [o.name, o.args]));
+  const trust = ['-c', `projects={${JSON.stringify(auto.workers.find((w) => w.name === 'x').worktree)}={trust_level="trusted"}}`];
+  const codexAuto = process.platform === 'win32' ? ['--dangerously-bypass-approvals-and-sandbox'] : ['--ask-for-approval', 'never', '--sandbox', 'workspace-write', '--add-dir', path.join(repo, '.git')];
+  assert.deepEqual(a.x, ['-m', 'gpt-5.5', '-c', 'model_reasoning_effort=high', ...codexAuto, ...trust]);
+  assert.deepEqual(a.p, ['--thinking', 'high', '--approve']);
+});
+
 test('rejects an unknown effort level before creating anything', async () => {
   const f = fakes();
   await assert.rejects(call(f, { specs: ['w1=claude'], effort: 'turbo' }), (e) => e.code === 'BAD_EFFORT');

@@ -20,10 +20,10 @@ What foreman knows per agent kind (`src/inventory/kinds.js`). An agent must be i
 | Kind | Ready when | Model choice | `--effort` | Auto mode |
 |---|---|---|---|---|
 | `claude` | `claude auth status` says signed in | `--model` (opus, sonnet, haiku listed) | yes | yes |
-| `codex` ¹ | `codex login status` succeeds and the saved login has not long expired | `-m` (list read from codex's model cache) | no | yes, differs on Windows |
-| `agy` | `agy models` lists models | `--model` | yes; with a model given, the effort comes from the model id | yes |
-| `opencode` | `opencode models` lists models | `--model` | no | yes |
-| `pi` | `pi --list-models` lists models | `--model` | no | never asks |
+| `codex` ¹ | `codex login status` succeeds and the saved login has not long expired | `-m` (list read from codex's model cache) | yes, as `-c model_reasoning_effort=<level>` | yes, differs on Windows |
+| `agy` | `agy models` lists models | `--model` | yes; with a model given, the effort comes from the model id and `--effort` is not passed | yes |
+| `opencode` | `opencode models` lists models | `--model` | no (`--variant` exists only for `opencode run`) | yes |
+| `pi` | `pi --list-models` lists models | `--model` | yes, as `--thinking <level>` | never asks |
 | `gemini` ² | `GEMINI_API_KEY`, `GOOGLE_API_KEY` or `GOOGLE_GENAI_USE_VERTEXAI` is set (personal Gemini CLI access ended on 2026-06-18) | `-m` (no list) | no | yes |
 
 ¹ Marked as not verified in `kinds.js`.
@@ -37,7 +37,7 @@ Other kinds herdr can start (`cursor`, `devin`, `cline`, `omp`, `mastracode`, `c
 |---|---|
 | `foreman agents [--json] [--quick]` | Installed agent kinds: signed in?, models, default model. `--quick` leaves out each agent's version. The list is kept in `~/.herdr-foreman/agents.json`, so the desktop prompt shows the agents at once |
 | `foreman brief [--json] [--refresh]` | Inventory, knowledge, models.dev facts and your stats in one JSON; agents checked in the last minute are reused, `--refresh` checks them again |
-| `foreman spawn --task <slug> [--new-tab] [--effort <level>] [--full] [--auto] [--branch <type>/<name>] [--base <branch>] [--include-uncommitted] [--skills "<name>=<id>+<id>,<name>=<id>"] <name>=<kind>[:<model>]...` | Open workers in worktrees and panes. `--branch` (required on a task's first spawn) names the run, e.g. `feat/auto-accept-workers`; `--base` starts the run from that local branch instead of HEAD (recorded in the run; `land` merges into it; uncommitted changes belong to the checked-out branch, so `--include-uncommitted` only works when the base is the checked-out branch); `--auto` starts workers in their auto-approve mode (the choice is kept for the task, so later spawns and `respawn` use it too); `--include-uncommitted` starts workers from a copy that also holds your uncommitted changes. `--effort low\|medium\|high\|xhigh\|max` (claude, agy); `--full` keeps MCP servers and all tools for claude workers; `--skills` gives a worker at most 2 skills, see [Skills for workers](#skills-for-workers) |
+| `foreman spawn --task <slug> [--new-tab] [--effort <level>] [--full] [--auto] [--branch <type>/<name>] [--base <branch>] [--include-uncommitted] [--skills "<name>=<id>+<id>,<name>=<id>"] <name>=<kind>[:<model>]...` | Open workers in worktrees and panes. `--branch` (required on a task's first spawn) names the run, e.g. `feat/auto-accept-workers`; `--base` starts the run from that local branch instead of HEAD (recorded in the run; `land` merges into it; uncommitted changes belong to the checked-out branch, so `--include-uncommitted` only works when the base is the checked-out branch); `--auto` starts workers in their auto-approve mode (the choice is kept for the task, so later spawns and `respawn` use it too); `--include-uncommitted` starts workers from a copy that also holds your uncommitted changes. `--effort low\|medium\|high\|xhigh\|max` (claude, codex, pi, and agy without a model; other kinds start with their default effort and a warning); `--full` keeps MCP servers and all tools for claude workers; `--skills` gives a worker at most 2 skills, see [Skills for workers](#skills-for-workers) |
 | `foreman wait --task <slug> [--phase investigate\|implement] [--only a,b] [--timeout ms]` | Block until every worker finished (its report written) or one needs attention; returns within 9 minutes |
 | `foreman status --task <slug> [--json]` | Changes, commits and reports per worker |
 | `foreman watch --task <slug> [--interval seconds]` | `status`, refreshed until every worker has finished or you press Ctrl+C; a header shows the task, how many workers have finished, the run's age and the time of the last refresh, and a bell rings at the end |
@@ -132,7 +132,7 @@ Everything lives in `~/.herdr-foreman/` (set `FOREMAN_HOME` to move it):
 | Key | Default | Effect | Example |
 |---|---|---|---|
 | `leader` | `"claude"` | Agent that leads a run | `"codex"` |
-| `leaderArgs` | `[]` | Extra flags for the leader | `["--effort", "high"]` |
+| `leaderArgs` | `[]` | Extra flags for the leader, passed as they are; effort for claude and agy: `["--effort", "high"]`, codex: `["-c", "model_reasoning_effort=high"]`, pi: `["--thinking", "high"]` | `["--effort", "high"]` |
 | `maxWorkers` | `6` | Most workers per spawn | `3` |
 | `excludeKinds` | `[]` | Agent kinds never used | `["opencode"]` |
 | `startTimeoutMs` | `90000` | How long to wait for an agent to start | `180000` |
