@@ -26,7 +26,7 @@ const USAGE = {
   'shell-hook': 'foreman shell-hook [on|off] [--json]',
   runs: 'foreman runs [--json]',
   skills: 'foreman skills [--cwd <dir>] [--json] | foreman skills stack [--json] | foreman skills add <id> [--yes] [--json] | foreman skills refresh [<id>] [--yes] [--json] | foreman skills remove <id> [--json]',
-  show: 'foreman show --task <slug> [--json]',
+  show: 'foreman show --task <slug> [--json | --md [--with-task]]',
   diff: 'foreman diff --task <slug> [--stat] [--json] [<worker>]',
   checkpoint: 'foreman checkpoint --task <slug> [--json] [file.json]',
   dispatch: 'foreman dispatch --task <slug> [--json] <name> <id,id,...> "<text>"',

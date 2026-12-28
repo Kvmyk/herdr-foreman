@@ -117,6 +117,13 @@ export function summarizeRuns({ runs, exists, agents = [] }) {
     .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
 }
 
+// How many proposals the run recorded and how you decided on them.
+function countProposals(run) {
+  const list = run.approvals?.proposals ?? [];
+  const n = (decision) => list.filter((p) => p.decision === decision).length;
+  return { proposed: list.length, approved: n('approved'), rejected: n('rejected'), undecided: list.filter((p) => !p.decision).length };
+}
+
 const REPORTS = ['proposals.md', 'report.md'];
 
 // Everything known about one run for `foreman show`.
@@ -137,6 +144,7 @@ export function describeRun(run, { paths, readFile, exists, agents = [] }) {
     merged: run.merged ?? [],
     landedAt: run.landedAt ?? null,
     cleanedAt: run.cleanedAt ?? null,
+    approvals: countProposals(run),
     workers: run.workers.map((w) => ({
       name: w.name,
       kind: w.kind,

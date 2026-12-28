@@ -144,7 +144,8 @@ For you:
   shell-hook [on|off]                  Windows: whether your PowerShell profile tells the Herdr app
                                        about cd; on adds a few marked lines (backed up), off removes them
   runs                                 earlier and current runs: phase, branch, workers, cost
-  show --task <slug>                   one run: the task, workers, reports, tokens and estimated cost
+  show --task <slug> [--md]            one run: the task, workers, reports, tokens and estimated cost;
+                                       --md is a summary to paste (no paths or task text)
   watch --task <slug> [--interval seconds]
                                        what each worker is doing, refreshed until all have finished
   diff --task <slug> [--stat] [<worker>]

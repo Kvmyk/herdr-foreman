@@ -54,6 +54,7 @@ Other kinds herdr can start (`cursor`, `devin`, `cline`, `omp`, `mastracode`, `c
 | `foreman knowledge validate <file>` | Check a knowledge file; exits 1 when it is invalid |
 | `foreman runs [--json]` | Earlier and current runs: phase, branch, workers, estimated cost |
 | `foreman show --task <slug> [--json]` | One run: the task, workers, reports, tokens and estimated cost (claude and codex logs) |
+| `foreman show --task <slug> --md [--with-task]` | The same run as a Markdown summary to paste into a pull request or a post: agents, models, times, tokens, estimated cost, how many proposals were made, approved and rejected, and the outcome. By default it has no path, repository name, branch, run name or task text; `--with-task` adds the first line of the task. Written to standard output only; not combined with `--json` |
 | `foreman diff --task <slug> [--stat] [<worker>]` | What the run, or one worker, changed against its base; check it before `land` |
 | `foreman resume --task <slug>` | Start a new leader that continues an interrupted run from its record and reports |
 | `foreman respawn --task <slug> <name>[=<kind>[:<model>]]` | Restart a worker that stopped, in its existing worktree, optionally with another agent |
