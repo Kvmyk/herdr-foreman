@@ -18,6 +18,10 @@ Yes. One signed-in agent is enough: it leads, and every worker is another sessio
 
 Subagents run inside one agent tool, and what you can see and control depends on that tool. foreman workers are separate agent programs, possibly from different vendors, each in its own pane and git worktree, and nothing lands on your branch without your OK (larger tasks are also proposed to you as a numbered list before workers implement). The price is overhead; see [Why foreman](../README.md#why-foreman).
 
+## How is this different from Orca, stampede, horchestra or lonca?
+
+Checked on their own pages on 2026-12-28; these projects change quickly, so look again before you choose. [Orca](https://github.com/stablyai/orca) is a standalone app (desktop, mobile, remote servers) in which one agent can also split a task between workers, and it adds a diff viewer, commits and pull requests; it does not need herdr. [stampede](https://github.com/vib-z/stampede), [horchestra](https://github.com/SimoneDaniotti/horchestra) and [lonca](https://github.com/selimdizer/lonca) are built on herdr like foreman: a lead agent plans, helpers work in their own panes, and you approve at the points that matter. stampede runs on macOS and Linux with Python, horchestra keeps a standing team with roles in a `team.toml`, and lonca ends by opening a pull request and merging it after your yes. foreman runs on Windows, macOS and Linux, picks the agent and model for each part from what is signed in, public benchmark data and your own past results, and its own commands never push or open a pull request.
+
 ## Does it cost money?
 
 foreman itself is free. The agents it starts use your own subscriptions or API keys, and a run uses one session for the leader plus one per worker, so more workers mean more tokens. To spend less, use fewer workers (`maxWorkers` in `config.json`), ask for `--effort low` on simple parts, and read [Token use](reference.md#token-use).
@@ -48,7 +52,13 @@ foreman's own commands never push and never open a pull request. That agents do 
 
 ## Does my code leave the computer?
 
-foreman sends nothing anywhere. Your coding agents send what they read to their own providers, as they do when you use them yourself. foreman only downloads public data, each at most once a day: model facts (price, context size) from models.dev and the knowledge file `knowledge/agents.json` from GitHub (`knowledgeUrl`; `"knowledgeUrl": false` turns that off).
+foreman does not send your code or your tasks anywhere. Your coding agents send what they read to their own providers, as they do when you use them yourself. foreman itself only downloads public data:
+
+- model facts (price, context size) from [models.dev](https://models.dev) and the knowledge file `knowledge/agents.json` from GitHub (`knowledgeUrl`), each at most once a day, or at once with `foreman knowledge refresh`;
+- the skill catalog `knowledge/skill-stacks.json` from GitHub, only when you run `foreman skills refresh` or `foreman knowledge refresh`;
+- the files of a skill from its GitHub repository, at the commit the catalog pins, only when you run `foreman skills add` or accept a skill update.
+
+`"knowledgeUrl": false` turns off the knowledge file and the skill catalog; models.dev is still read. foreman sends something only if you set it up yourself: `notifyCommand` runs your own command with the task name, the result and the names of workers that need you, for example to post a message to ntfy.sh (see [Files](reference.md#files)).
 
 ## How do I undo a run?
 

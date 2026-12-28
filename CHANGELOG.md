@@ -6,6 +6,15 @@ Convention: each release section starts with a highlight of 1-2 lines saying wha
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-28
+
+The effort you or the leader choose for a worker now also reaches Codex and pi.
+
+### Fixed
+
+- `foreman spawn --effort` and `foreman respawn --effort` now reach codex workers (as `-c model_reasoning_effort=<level>`) and pi workers (as `--thinking <level>`); before, the effort was dropped with only a warning. The journal now records it for them too.
+- The reference says what to put in `leaderArgs` for the effort of a codex or pi leader; `--effort` works only for claude and agy.
+
 ## [0.17.0] - 2026-12-24
 
 The leader can give each worker up to two hand-picked skills that fit your project; you decide which ones get installed and updated. Codex workers start again.
@@ -357,7 +366,8 @@ First public release.
 - Lower token use: `foreman wait` instead of polling, lean Claude starts, effort per worker and compact JSON.
 - Logo, banners, demo video, GIF and LinkedIn cut, with the scripts that make them.
 
-[Unreleased]: https://github.com/Kvmyk/herdr-foreman/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/Kvmyk/herdr-foreman/compare/v0.17.1...HEAD
+[0.17.1]: https://github.com/Kvmyk/herdr-foreman/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/Kvmyk/herdr-foreman/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/Kvmyk/herdr-foreman/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/Kvmyk/herdr-foreman/compare/v0.14.0...v0.15.0

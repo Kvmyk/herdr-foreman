@@ -200,6 +200,9 @@ test('lean and effort args per kind', () => {
   assert.ok(PROBES.claude.leanArgs.leader.at(-1).split(',').includes('Skill'));
   assert.deepEqual(PROBES.claude.effortArgs('low'), ['--effort', 'low']);
   assert.deepEqual(PROBES.agy.effortArgs('high'), ['--effort', 'high']);
+  // codex's TUI has no effort flag; the value goes unquoted, a .cmd shim takes no double quotes.
+  assert.deepEqual(PROBES.codex.effortArgs('low'), ['-c', 'model_reasoning_effort=low']);
+  assert.deepEqual(PROBES.pi.effortArgs('max'), ['--thinking', 'max']);
   assert.equal(PROBES.opencode.effortArgs, undefined);
 });
 
