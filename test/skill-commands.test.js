@@ -252,6 +252,16 @@ test('refresh keeps the last valid catalog across invalid and offline responses,
   await checkUsable(s, updated);
 });
 
+test('a skill the catalog takes from another repository keeps working, and refresh says how to switch', async (t) => {
+  const s = setup(t);
+  s.publish();
+  assert.equal(await s.main('skills', 'add', ID, '--yes'), 0, s.err);
+  offerUpdate(s).entry.repo = 'new-owner/skills';
+  assert.equal(await s.main('skills', 'refresh', '--yes'), 0, s.err);
+  assert.match(s.out, /skipped.*new-owner\/skills.*foreman skills remove karpathy-guidelines and then foreman skills add karpathy-guidelines/);
+  await checkUsable(s, SKILL_TEXT);
+});
+
 test('refresh does not install a user skill, and a wrong tree leaves the store usable', async (t) => {
   const s = setup(t);
   writeTree(s.claude, { 'SKILL.md': 'mine' });

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "revision": 1,
+  "revision": 2,
   "categories": ["analysis", "security-audit", "testing", "bugfix", "feature", "refactor", "test-writing", "docs"],
   "skills": [
     {
@@ -29,7 +29,7 @@
     },
     {
       "id": "karpathy-guidelines",
-      "repo": "forrestchang/andrej-karpathy-skills",
+      "repo": "multica-ai/andrej-karpathy-skills",
       "commit": "2c606141936f1eeef17fa3043a72095b4765b9c2",
       "path": "skills/karpathy-guidelines",
       "tree": "e119339197d600aa39a24fd7a95c946800c9c949",
@@ -76,6 +76,18 @@
       "note": ""
     },
     {
+      "id": "vercel-react-native-skills",
+      "repo": "vercel-labs/agent-skills",
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "path": "skills/react-native-skills",
+      "tree": "4b7d85b94b5ecfe2c26a872647fcbebe74b090c2",
+      "license": "MIT",
+      "categories": ["feature", "refactor"],
+      "description": "React Native and Expo guidelines for lists, animations, navigation, native UI, and state.",
+      "requires": [],
+      "note": "Use the libraries the project already has; add a new dependency only when the task asks for it."
+    },
+    {
       "id": "web-design-guidelines",
       "repo": "vercel-labs/agent-skills",
       "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
@@ -110,6 +122,18 @@
       "description": "Identify error-prone APIs, footguns, and insecure configuration defaults in security audits.",
       "requires": [],
       "note": ""
+    },
+    {
+      "id": "modern-python",
+      "repo": "trailofbits/skills",
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "path": "plugins/modern-python/skills/modern-python",
+      "tree": "e84fa2b3a076b4333e4cc6187510f2b180eed427",
+      "license": "CC-BY-SA-4.0",
+      "categories": ["feature", "refactor"],
+      "description": "Set up new Python projects and scripts, or migrate old ones, with uv, ruff, ty, and pytest.",
+      "requires": ["uv"],
+      "note": "Keep the project's current tools and files unless the task asks to replace them. Install no tools on this computer; do not ask the user, write doubts into the report."
     }
   ],
   "stacks": [
@@ -202,6 +226,30 @@
       "categories": {
         "feature": ["vercel-react-best-practices"],
         "refactor": ["vercel-react-best-practices"]
+      }
+    },
+    {
+      "id": "react-native",
+      "label": "React Native",
+      "extends": "react",
+      "detect": {
+        "npm": ["react-native", "expo"]
+      },
+      "categories": {
+        "feature": ["vercel-react-native-skills"],
+        "refactor": ["vercel-react-native-skills"]
+      }
+    },
+    {
+      "id": "python",
+      "label": "Python",
+      "extends": "generic",
+      "detect": {
+        "dirFiles": ["pyproject.toml", "requirements.txt", "setup.py", "setup.cfg", "Pipfile", "uv.lock", "poetry.lock"]
+      },
+      "categories": {
+        "feature": ["modern-python"],
+        "refactor": ["modern-python"]
       }
     },
     {
