@@ -48,3 +48,24 @@ export function formatShowMd(d, { withTask = false } = {}) {
   out.push('', '_Costs are estimates: tokens priced at API rates, workers only. Subscription workers are not billed per token._');
   return `${out.join('\n')}\n`;
 }
+
+const pct = (x) => (x === null || x === undefined ? '-' : `${Math.round(x * 100)}%`);
+
+// The results per category and agent as Markdown tables. The uncertainty
+// column stays: a few samples are not a ranking. Task text is never in it.
+export function formatStatsMd(stats) {
+  const cats = Object.keys(stats);
+  if (!cats.length) return 'No results yet.\n';
+  const out = [];
+  for (const cat of cats) {
+    out.push(`### ${cell(cat)}`, '', '| Agent | Model | Runs | Approved | First pass | Stuck | Uncertainty |', '|---|---|---|---|---|---|---|');
+    for (const r of stats[cat]) {
+      const model = [r.model, r.effort, r.taskSize].filter(Boolean).join(' / ') || '-';
+      const row = [r.kind, model, r.n, pct(r.approvalRate), pct(r.firstPassRate), pct(r.stuckRate), r.trusted ? 'lower' : 'high (few samples)'];
+      out.push(`| ${row.map(cell).join(' | ')} |`);
+    }
+    out.push('');
+  }
+  out.push('_From the results on this computer; with few runs the numbers say little._');
+  return `${out.join('\n')}\n`;
+}

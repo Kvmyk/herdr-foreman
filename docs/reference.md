@@ -49,7 +49,7 @@ Other kinds herdr can start (`cursor`, `devin`, `cline`, `omp`, `mastracode`, `c
 | `foreman read --task <slug> <name> [--lines n]` | Print what an agent's pane shows (`n` lines of history too) |
 | `foreman keys --task <slug> <name> <key>...` | Press keys in an agent's pane: `enter`, `esc`, `up`, `down`, `1`, ... `prompt`, `read` and `keys` also take `--backend app\|herdr` |
 | `foreman close-leader` | Close the calling leader's pane; the leader's last step when you agree |
-| `foreman journal add <file.json>` / `foreman journal stats` | Record and view results per category and agent |
+| `foreman journal add <file.json>` / `foreman journal stats [--md]` | Record and view results per category and agent; `--md` prints Markdown tables with the uncertainty column and no task text, to paste into a discussion |
 | `foreman knowledge show\|refresh\|stale [--json]` | What foreman knows about agents: where it came from, its date, stale model families; `refresh` fetches it now |
 | `foreman knowledge validate <file>` | Check a knowledge file; exits 1 when it is invalid |
 | `foreman runs [--json]` | Earlier and current runs: phase, branch, workers, estimated cost |

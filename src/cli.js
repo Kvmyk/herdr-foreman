@@ -28,6 +28,7 @@ import { setupSettings, prepareWorktrees, formatSetup as formatWorktreeSetup } f
 import { afterWait, afterMerge, afterLand, afterCleanup } from './history.js';
 import { takePrefs } from './start-prefs.js';
 import { runAsk } from './ask.js';
+import { formatStatsMd } from './summary.js';
 import { runDemo } from './demo.js';
 import { ensureLauncher, runLauncher, stopLauncher, LAUNCHER_NAME } from './launcher.js';
 import { createInterface } from 'node:readline';
@@ -115,7 +116,7 @@ The leader's subcommands:
   respawn --task <slug> <name>[=<kind>[:<model>]]
                                        restart a worker that stopped, in its own worktree
   journal add <file.json>              record how each worker did
-  journal stats                        results per category and agent
+  journal stats [--md]                 results per category and agent; --md is a table to paste
   knowledge show|stale                 what foreman knows about agents and stale model families
   knowledge refresh [--yes]            fetch knowledge now and run skills refresh
   knowledge validate <file>            check a knowledge file (exits 1 when it is invalid)
@@ -176,7 +177,7 @@ const COMMANDS = {
   prompt: { flags: { '--task': true, '--backend': true, '--json': false }, required: ['--task'], positionals: (p) => p.length === 2 },
   read: { flags: { '--task': true, '--backend': true, '--lines': true }, required: ['--task'], positionals: (p) => p.length === 1 },
   keys: { flags: { '--task': true, '--backend': true, '--json': false }, required: ['--task'], positionals: (p) => p.length >= 2 },
-  journal: { flags: { '--json': false }, positionals: (p) => (p[0] === 'add' && p.length === 2) || (p[0] === 'stats' && p.length === 1) },
+  journal: { flags: { '--json': false, '--md': false }, positionals: (p, flags) => (p[0] === 'add' && p.length === 2 && !flags['--md']) || (p[0] === 'stats' && p.length === 1) },
   knowledge: { flags: { '--json': false, '--yes': false }, positionals: (p, flags) => p[0] === 'refresh' ? p.length === 1
     : !flags['--yes'] && ((['show', 'stale'].includes(p[0]) && p.length === 1) || (p[0] === 'validate' && p.length === 2)) },
   watch: { flags: { '--task': true, '--interval': true }, required: ['--task'], positionals: (p) => p.length === 0 },
@@ -849,6 +850,11 @@ export async function main(argv, deps) {
           }
           const n = appendEntries(await ops.withUsage?.(entries) ?? entries, { path: deps.paths.journal, appendFile: deps.appendFile, categories: builtinKnowledge().categories, now: deps.now?.() });
           print({ added: n }, (v) => stdout.write(`added ${v.added} journal entries\n`));
+          return 0;
+        }
+        if (r.flags['--md'] && r.flags['--json']) throw fail('USAGE', 'foreman journal stats: --md and --json are two formats; use one');
+        if (r.flags['--md']) {
+          stdout.write(formatStatsMd(computeStats(readEntries({ path: deps.paths.journal, readFile: deps.readFile }))));
           return 0;
         }
         print(computeStats(readEntries({ path: deps.paths.journal, readFile: deps.readFile })), forPerson((v) => stdout.write(`${fmt.formatStats(v, ui)}\n`)));
