@@ -6,6 +6,16 @@ Convention: each release section starts with a highlight of 1-2 lines saying wha
 
 ## [Unreleased]
 
+## [0.19.1] - 2026-12-28
+
+The README has a new look: a banner with the logo, the new demo GIF, and a picture of how a task runs.
+
+### Changed
+
+- The README opens with a banner and links to its main sections, and the demo GIF is a new one: a recreated run on an example project, from the task to the merge.
+- "How a task runs" in the README has a picture of the steps, and the Herdr desktop app section shows the prompt.
+- The README's warning that Codex runs without a sandbox in auto mode on Windows now stands out at the top of the safety section.
+
 ## [0.19.0] - 2026-12-28
 
 The skills foreman offers stay up to date between releases, and each change to them is reviewed by a person first. Python and React Native projects now get skills of their own.
@@ -402,7 +412,8 @@ First public release.
 - Lower token use: `foreman wait` instead of polling, lean Claude starts, effort per worker and compact JSON.
 - Logo, banners, demo video, GIF and LinkedIn cut, with the scripts that make them.
 
-[Unreleased]: https://github.com/Kvmyk/herdr-foreman/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/Kvmyk/herdr-foreman/compare/v0.19.1...HEAD
+[0.19.1]: https://github.com/Kvmyk/herdr-foreman/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/Kvmyk/herdr-foreman/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/Kvmyk/herdr-foreman/compare/v0.17.1...v0.18.0
 [0.17.1]: https://github.com/Kvmyk/herdr-foreman/compare/v0.17.0...v0.17.1
