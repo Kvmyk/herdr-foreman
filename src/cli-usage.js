@@ -17,6 +17,7 @@ const USAGE = {
   keys: 'foreman keys --task <slug> [--backend app|herdr] [--json] <name> <key>...',
   journal: 'foreman journal add <file.json> | foreman journal stats [--json]',
   knowledge: 'foreman knowledge show|stale [--json] | foreman knowledge refresh [--yes] [--json] | foreman knowledge validate <file> [--json]',
+  demo: 'foreman demo [--fast]',
   setup: 'foreman setup [--json] [--quiet]',
   doctor: 'foreman doctor [--clear-start-failure <kind>] [--json]',
   config: 'foreman config [--json]',

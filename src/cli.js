@@ -28,6 +28,7 @@ import { setupSettings, prepareWorktrees, formatSetup as formatWorktreeSetup } f
 import { afterWait, afterMerge, afterLand, afterCleanup } from './history.js';
 import { takePrefs } from './start-prefs.js';
 import { runAsk } from './ask.js';
+import { runDemo } from './demo.js';
 import { ensureLauncher, runLauncher, stopLauncher, LAUNCHER_NAME } from './launcher.js';
 import { createInterface } from 'node:readline';
 import path from 'node:path';
@@ -53,8 +54,8 @@ Start a task (in your project's git folder):
   foreman --backend app|herdr ...      start in the Herdr app or in herdr (default: where you run it)
 
 Set up and check:
-  setup                                check herdr, git and your agents, add the shortcut, say what
-                                       to do next (doctor does the same)
+  demo                                 a 30-second simulated run, nothing installed or paid: see what foreman does
+  setup                                check herdr, git and your agents, add the shortcut (doctor: same)
   agents                               agents installed here: signed in? which models?
   config                               the settings in use, and where foreman keeps its files
   skills                               skills and agent commands you can point at in a task with /name
@@ -120,6 +121,7 @@ The leader's subcommands:
   knowledge validate <file>            check a knowledge file (exits 1 when it is invalid)
 
 For you:
+  demo [--fast]                        a 30-second simulated run in this terminal; needs no herdr, agent or git
   agents                               agents installed here: signed in? which models?
   setup                                check herdr, git and your agents, add the herdr shortcut
   doctor                               the same checks as setup
@@ -179,6 +181,7 @@ const COMMANDS = {
   watch: { flags: { '--task': true, '--interval': true }, required: ['--task'], positionals: (p) => p.length === 0 },
   config: { flags: { '--json': false }, positionals: (p) => p.length === 0 },
   help: { flags: {}, positionals: (p) => p.length === 0 || (p.length === 1 && p[0] === 'leader') },
+  demo: { flags: { '--fast': false }, positionals: (p) => p.length === 0 },
   setup: { flags: { '--json': false, '--quiet': false, '--postinstall': false }, positionals: (p) => p.length === 0 },
   doctor: { flags: { '--json': false, '--clear-start-failure': true }, positionals: (p) => p.length === 0 },
   // No words after them, so "new login page" and "launcher is slow" are still tasks.
@@ -657,6 +660,8 @@ export async function main(argv, deps) {
       case 'help':
         stdout.write(r.positionals[0] === 'leader' ? LEADER_HELP : HELP);
         return 0;
+      case 'demo':
+        return await runDemo({ stdout, env: deps.env, fast: Boolean(r.flags['--fast']), sleep: deps.sleep });
       case 'new':
         return await (deps.ask ?? runAsk)({ deps, main, stdin: deps.stdin ?? process.stdin });
       case 'launcher': {
