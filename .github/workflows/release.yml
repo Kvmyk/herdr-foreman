@@ -52,7 +52,7 @@ jobs:
 
   # Publishes to npm with trusted publishing (OIDC): no token is stored here.
   # It runs only when the repository variable NPM_PUBLISH is "true", so a
-  # release does not fail before the maintainer has set npm up. The steps are
+  # release does not fail before the maintainer has set npm up.
   # To turn it on: on npmjs.com add a trusted publisher for this repository and the
   # workflow file release.yml (package settings, Trusted Publisher, GitHub Actions),
   # then set the repository variable NPM_PUBLISH to true. npm needs Node 22.14 or
