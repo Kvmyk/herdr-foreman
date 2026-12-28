@@ -13,10 +13,12 @@ The skills foreman offers stay up to date between releases, and each change to t
 - A weekly workflow compares the skills in foreman's catalog with their own repositories and opens a pull request with the changes to review. Nothing reaches users before it is merged.
 - The same workflow keeps one issue with skills the catalog could take from the repositories it already uses, technologies that have no stack yet, and catalog skills that may be out of date. A person decides what goes in.
 - `foreman skills stack` and `foreman brief` mark installed skills that have a newer version. Installing it still takes your OK in `foreman skills refresh`.
+- Two new skills in the catalog, each with its own stack: `modern-python` for Python projects and `vercel-react-native-skills` for React Native and Expo. `foreman skills stack` now recognizes both kinds of project.
 
 ### Changed
 
 - `foreman skills stack`, `foreman skills add` and `foreman brief` use the newest catalog from the foreman repository, fetched at most once a day, so new skills no longer wait for a release. `"knowledgeUrl": false` turns the fetch off.
+- `karpathy-guidelines` now comes from `multica-ai/andrej-karpathy-skills`, where its author moved it; the content is the same. If you already have it, it keeps working; for later updates run `foreman skills remove karpathy-guidelines` and add it again. `foreman skills refresh` says so when a skill moved.
 
 ## [0.18.0] - 2026-12-28
 

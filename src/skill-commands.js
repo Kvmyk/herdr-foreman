@@ -184,7 +184,7 @@ export function skillOps(deps) {
         const { manifest, reason } = store.verifySkill(item.id);
         if (!manifest) throw new Error(reason);
         if (manifest.repo !== entry.repo || manifest.path !== entry.path) {
-          result.reason = 'source changed';
+          result.reason = `the catalog now takes it from ${entry.repo} (${entry.path}); to switch, run foreman skills remove ${item.id} and then foreman skills add ${item.id}`;
           continue;
         }
         const current = manifest.commit === entry.commit && manifest.tree === entry.tree;

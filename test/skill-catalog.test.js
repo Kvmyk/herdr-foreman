@@ -43,12 +43,13 @@ const R = (p) => path.resolve('/', p);
 test('builtin knowledge/skill-stacks.json loads, passes validation, and has the curated skills', () => {
   const catalog = loadCatalog();
   assert.deepEqual(validateCatalog(catalog), []);
-  assert.deepEqual(catalog.stacks.map((s) => s.id), ['generic', 'web-ui', 'react', 'postgres']);
+  assert.deepEqual(catalog.stacks.map((s) => s.id), ['generic', 'web-ui', 'react', 'react-native', 'python', 'postgres']);
 
   // Not their commits: the weekly refresh changes those, and the next test checks their form.
   assert.deepEqual(catalog.skills.map((s) => s.id), [
     'systematic-debugging', 'test-driven-development', 'karpathy-guidelines', 'frontend-design', 'webapp-testing',
-    'vercel-react-best-practices', 'web-design-guidelines', 'supabase-postgres-best-practices', 'sharp-edges',
+    'vercel-react-best-practices', 'vercel-react-native-skills', 'web-design-guidelines', 'supabase-postgres-best-practices', 'sharp-edges',
+    'modern-python',
   ]);
   assert.deepEqual(getSkill('webapp-testing').requires, ['Python', 'Playwright']);
   assert.match(getSkill('systematic-debugging').note, /Do not ask the user/);
@@ -115,6 +116,11 @@ test('detectStacks identifies react, web-ui, and postgres from package.json and 
   });
   assert.deepEqual(detectStacks({ repo: R('repo'), ...reactApp }), ['react']);
 
+  // react is implied, and its own skill still comes along after the React Native one.
+  const mobileApp = memfs({ 'repo/package.json': JSON.stringify({ dependencies: { expo: '^54.0.0', react: '^19.0.0', 'react-native': '^0.82.0' } }) });
+  assert.deepEqual(detectStacks({ repo: R('repo'), ...mobileApp }), ['react-native']);
+  assert.deepEqual(candidatesFor({ stacks: ['react-native'] }).slice(0, 2).map((c) => c.id), ['vercel-react-native-skills', 'vercel-react-best-practices']);
+
   const vueApp = memfs({
     'repo/package.json': JSON.stringify({ dependencies: { vue: '^3.5.0' }, devDependencies: { '@playwright/test': '^1.50.0' } }),
   });
@@ -146,12 +152,15 @@ test('detectStacks inspects requirements.txt, pyproject.toml, supabase/, .sql, a
   const py = memfs({
     'repo/requirements.txt': '# db\npsycopg2-binary>=2.9\nplaywright[chromium]~=1.48\n',
   });
-  assert.deepEqual(detectStacks({ repo: R('repo'), ...py }), ['web-ui', 'postgres']);
+  assert.deepEqual(detectStacks({ repo: R('repo'), ...py }), ['web-ui', 'python', 'postgres']);
 
   const toml = memfs({
     'repo/pyproject.toml': '[project]\nname = "react-postgres-tool"\ndescription = "Not a dep"\ndependencies = [\n  "asyncpg>=0.30",\n]\n',
   });
-  assert.deepEqual(detectStacks({ repo: R('repo'), ...toml }), ['postgres']);
+  assert.deepEqual(detectStacks({ repo: R('repo'), ...toml }), ['python', 'postgres']);
+
+  const setup = memfs({ 'repo/setup.py': '' });
+  assert.deepEqual(detectStacks({ repo: R('repo'), ...setup }), ['python']);
 
   const supabaseFs = memfs({ 'repo/supabase/config.toml': '[api]\nport = 54321\n' });
   assert.deepEqual(detectStacks({ repo: R('repo'), ...supabaseFs }), ['postgres']);
