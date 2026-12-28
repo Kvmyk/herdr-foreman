@@ -353,7 +353,11 @@ function defaultOps(deps) {
         Number.isFinite(entry?.at) && now >= entry.at && now - entry.at < 60000
         && entry.agent?.status === 'ready' && Array.isArray(entry.agent.models)) : [];
       const repo = await g.toplevel(deps.cwd);
-      const [agents, know, repoDirty] = await Promise.all([
+      const syncSkills = async () => {
+        const ops = skillOps(deps);
+        return { ops, warnings: await ops.syncCatalog(Boolean(cfg.knowledgeUrl)) };
+      };
+      const [agents, know, repoDirty, catalog] = await Promise.all([
         inventory({
           run: deps.run, which: deps.which, env: deps.env, readJson: deps.readJson, exists: deps.exists,
           home: deps.homedir, exclude: cfg.excludeKinds, versions: false, timeoutMs: 4000,
@@ -361,6 +365,7 @@ function defaultOps(deps) {
         }),
         loadKnowledge({ paths: deps.paths, fetchImpl: deps.fetchImpl, readFile: deps.readFile, writeFile: deps.writeFile, now: deps.now(), knowledgeUrl: cfg.knowledgeUrl }),
         repo ? g.isDirty(repo) : null,
+        cfg.autoSkills === false ? { warnings: [] } : syncSkills().catch((err) => ({ warnings: [`no skills to pick from: ${err.message}`] })),
       ]);
       if (file) {
         saveAgents({ writeFile: deps.writeFile, file: deps.paths.agentsCache }, agents);
@@ -371,11 +376,11 @@ function defaultOps(deps) {
         } catch { /* brief can still use the live results */ }
       }
       const journal = readEntries({ path: deps.paths.journal, readFile: deps.readFile });
-      const warnings = [...know.warnings];
+      const warnings = [...know.warnings, ...catalog.warnings];
       let skills = null;
-      if (cfg.autoSkills !== false) {
+      if (catalog.ops) {
         try {
-          const fit = skillOps(deps).fittingSkills(repo ?? deps.cwd);
+          const fit = catalog.ops.fittingSkills(repo ?? deps.cwd);
           skills = briefSkills({ stacks: fit.stacks, candidates: fit.skills, stats: computeSkillStats(journal) });
         } catch (err) {
           warnings.push(`no skills to pick from: ${err.message}`);
@@ -511,9 +516,9 @@ function defaultOps(deps) {
     },
     async skillStack() {
       const repo = await git().toplevel(deps.cwd).catch(() => null);
-      return skillOps(deps).skillStack({ repo: repo ?? deps.cwd, autoSkills: config().autoSkills !== false });
+      return skillOps(deps).skillStack({ repo: repo ?? deps.cwd, autoSkills: config().autoSkills !== false, online: Boolean(config().knowledgeUrl) });
     },
-    addSkill: (o) => skillOps(deps).addSkill(o),
+    addSkill: (o) => skillOps(deps).addSkill({ ...o, online: Boolean(config().knowledgeUrl) }),
     refreshSkills: (o) => skillOps(deps).refreshSkills({ ...o, online: Boolean(config().knowledgeUrl) }),
     removeSkill: (o) => skillOps(deps).removeSkill(o),
     start: async ({ task, backend: flag, cwd = deps.cwd, slug = null, prompt = null, prefs }) => startForeman({

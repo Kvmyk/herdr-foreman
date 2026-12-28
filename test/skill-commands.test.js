@@ -153,7 +153,7 @@ const updated = SKILL_TEXT + 'New instructions.\n';
 function offerUpdate(s) {
   const entry = s.publish(updated);
   entry.note = 'New note';
-  const catalog = { ...s.deps.skillCatalog, revision: 2 };
+  const catalog = { ...s.deps.skillCatalog, revision: loadCatalog().revision + 1 };
   delete s.deps.skillCatalog;
   s.deps.fetchImpl = async (url) => {
     if (url === 'https://raw.githubusercontent.com/Kvmyk/herdr-foreman/main/knowledge/skill-stacks.json') return Response.json(catalog);
@@ -235,10 +235,10 @@ test('refresh keeps the last valid catalog across invalid and offline responses,
   assert.equal(await s.main('skills', 'refresh', ID, '--json'), 0, s.err);
   assert.deepEqual(JSON.parse(s.out).results.map((r) => r.id), [ID]);
   assert.equal(JSON.parse(s.out).results[0].commit, entry.commit);
-  catalog.revision = 1;
+  catalog.revision = loadCatalog().revision;
   assert.equal(await s.main('skills', 'refresh', '--json'), 0);
   assert.equal(JSON.parse(s.out).source, 'cache');
-  catalog.revision = 3;
+  catalog.revision = loadCatalog().revision + 2;
   catalog.skills = [];
   assert.equal(await s.main('skills', 'refresh', '--json'), 0);
   assert.ok(JSON.parse(s.out).warnings.length);
@@ -263,6 +263,58 @@ test('refresh does not install a user skill, and a wrong tree leaves the store u
   assert.equal(await s.main('skills', 'refresh', '--yes', '--json'), 1);
   assert.match(JSON.parse(s.out).results[0].reason, /tree/);
   await checkUsable(s, SKILL_TEXT);
+});
+
+test('the repository catalog is fetched once a day: new skills can be used, and updates are only marked', async (t) => {
+  const s = setup(t, { tty: true, answer: true });
+  seedSkill(s.home, ID);
+  const { entry, catalog } = offerUpdate(s);
+  // A skill this foreman was not released with, from the same source.
+  const extra = { ...entry, id: 'brand-new' };
+  catalog.skills = [...catalog.skills, extra];
+  catalog.stacks = catalog.stacks.map((x) => (x.id === 'generic' ? { ...x, categories: { ...x.categories, refactor: [ID, extra.id] } } : x));
+  let now = Date.now();
+  let fetched = 0;
+  const { fetchImpl } = s.deps;
+  s.deps.now = () => now;
+  s.deps.fetchImpl = async (url) => {
+    if (String(url).endsWith('skill-stacks.json')) fetched += 1;
+    return fetchImpl(url);
+  };
+  const stack = async () => {
+    assert.equal(await s.main('skills', 'stack', '--json'), 0, s.err);
+    return Object.fromEntries(JSON.parse(s.out).skills.map((x) => [x.id, x]));
+  };
+
+  const by = await stack();
+  assert.deepEqual([by[ID].installed, by[ID].update], [true, true]);
+  assert.equal(by[extra.id].installed, false);
+  assert.equal(await s.main('skills', 'stack'), 0);
+  assert.match(s.out, /foreman skills refresh/);
+  assert.equal(await s.main('skills', 'add', extra.id), 0, s.err);
+  Object.assign(s.deps, { which: () => null, readJson: () => null });
+  assert.equal(await s.main('brief', '--json'), 0, s.err);
+  assert.equal(JSON.parse(s.out).skills.candidates.find((c) => c.id === ID).update, true);
+  assert.equal(fetched, 1);
+
+  // Workers get the accepted version of one and the new skill.
+  const { workers } = await spawn(s, `w1=${ID}+${extra.id}`);
+  assert.deepEqual(workers[0].skills.map((x) => fs.readFileSync(x.path, 'utf8')), [SKILL_TEXT, updated]);
+
+  now += 25 * 3600 * 1000;
+  assert.equal(await s.main('skills', 'refresh', ID), 0, s.err);
+  assert.equal((await stack())[ID].update, undefined);
+  assert.equal(fetched, 2);
+  now += 25 * 3600 * 1000;
+  await stack();
+  assert.equal(fetched, 3);
+});
+
+test('knowledgeUrl false keeps the skill commands off the network', async (t) => {
+  const s = setup(t, { config: { knowledgeUrl: false } });
+  s.deps.fetchImpl = async () => { throw new Error('must not be called'); };
+  assert.equal(await s.main('skills', 'stack', '--json'), 0, s.err);
+  assert.deepEqual(JSON.parse(s.out).warnings, []);
 });
 
 // Real git, real store checks and copies; only the panes are faked.
