@@ -6,6 +6,8 @@ Convention: each release section starts with a highlight of 1-2 lines saying wha
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-28
+
 See what foreman does without installing anything: `foreman demo` plays a 30-second simulated run, and `foreman show --md` turns a real run into a summary you can paste.
 
 ### Added
@@ -21,6 +23,7 @@ See what foreman does without installing anything: `foreman demo` plays a 30-sec
 - The install scripts now check that npm is installed and that its global folder can be found before they run setup, and say what to do when either is missing.
 - The README is shorter: the auto-mode flags, the landing rules and the phone details moved to the reference.
 - The README, the reference and the FAQ now say exactly what software enforces, what is only an instruction to the agents, and what foreman downloads.
+- The FAQ has a new section on how foreman differs from Orca, stampede, horchestra and lonca.
 - The Herdr desktop prompt shows the new foreman logo: a dark helmet on a yellow tile, with wider gaps between the ribs so they stay open at small sizes. `foreman setup` replaces the old `logo.svg` when it updates the mod.
 
 ## [0.17.1] - 2026-12-28
@@ -383,7 +386,8 @@ First public release.
 - Lower token use: `foreman wait` instead of polling, lean Claude starts, effort per worker and compact JSON.
 - Logo, banners, demo video, GIF and LinkedIn cut, with the scripts that make them.
 
-[Unreleased]: https://github.com/Kvmyk/herdr-foreman/compare/v0.17.1...HEAD
+[Unreleased]: https://github.com/Kvmyk/herdr-foreman/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/Kvmyk/herdr-foreman/compare/v0.17.1...v0.18.0
 [0.17.1]: https://github.com/Kvmyk/herdr-foreman/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/Kvmyk/herdr-foreman/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/Kvmyk/herdr-foreman/compare/v0.15.0...v0.16.0
