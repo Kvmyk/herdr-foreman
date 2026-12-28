@@ -8,6 +8,7 @@ The details behind the [README](../README.md) (`foreman --help` shows the comman
 - [Subcommands](#subcommands)
 - [Describing a task](#describing-a-task)
 - [Files](#files)
+- [Recipes](#recipes)
 - [Settings (config.json)](#settings-configjson)
 - [Advanced install](#advanced-install-as-a-command-or-set-up-by-hand)
 - [Herdr app: prompt details and what setup changes](#herdr-app-prompt-details-and-what-setup-changes)
@@ -68,11 +69,12 @@ Foreman answers folder-trust questions for its own worker worktrees in either mo
 | `foreman read --task <slug> <name> [--lines n]` | Print what an agent's pane shows (`n` lines of history too) |
 | `foreman keys --task <slug> <name> <key>...` | Press keys in an agent's pane: `enter`, `esc`, `up`, `down`, `1`, ... `prompt`, `read` and `keys` also take `--backend app\|herdr` |
 | `foreman close-leader` | Close the calling leader's pane; the leader's last step when you agree |
-| `foreman journal add <file.json>` / `foreman journal stats` | Record and view results per category and agent |
+| `foreman journal add <file.json>` / `foreman journal stats [--md]` | Record and view results per category and agent; `--md` prints Markdown tables with the uncertainty column and no task text, to paste into a discussion |
 | `foreman knowledge show\|refresh\|stale [--json]` | What foreman knows about agents: where it came from, its date, stale model families; `refresh` fetches it now |
 | `foreman knowledge validate <file>` | Check a knowledge file; exits 1 when it is invalid |
 | `foreman runs [--json]` | Earlier and current runs: phase, branch, workers, estimated cost |
 | `foreman show --task <slug> [--json]` | One run: the task, workers, reports, tokens and estimated cost (claude and codex logs) |
+| `foreman show --task <slug> --md [--with-task]` | The same run as a Markdown summary to paste into a pull request or a post: agents, models, times, tokens, estimated cost, how many proposals were made, approved and rejected, and the outcome. By default it has no path, repository name, branch, run name or task text; `--with-task` adds the first line of the task. Written to standard output only; not combined with `--json` |
 | `foreman diff --task <slug> [--stat] [<worker>]` | What the run, or one worker, changed against its base; check it before `land` |
 | `foreman resume --task <slug>` | Start a new leader that continues an interrupted run from its record and reports |
 | `foreman respawn --task <slug> <name>[=<kind>[:<model>]]` | Restart a worker that stopped, in its existing worktree, optionally with another agent |
@@ -154,9 +156,22 @@ Everything lives in `~/.herdr-foreman/` (set `FOREMAN_HOME` to move it):
 | `journal.jsonl` | Your results |
 | `worktrees/` | Worker worktrees, outside your repository |
 | `runs/` | One record per task, plus worker reports |
+| `recipes/` | Optional: your own task recipes, see [Recipes](#recipes) |
 | `skills/` | Catalog skills you installed, with a hash of every file |
 | `skill-catalog-cache.json` | Latest validated update catalog. The installed skill keeps its accepted version independently. |
 | `skill-copies.json` | The copies `foreman skills add` made in your agents' folders, so `remove` can undo them |
+
+## Recipes
+
+A recipe is a short Markdown file for a task that comes back: when it applies, the parts and their roles, the checks to run, and when to ask you. `foreman brief` lists the recipes it found, each with its name, where it comes from and its path, so the leader reads the right file however foreman was installed (plugin, npm or a clone). The leader starts the plan from a recipe that fits and says so; you still approve as in every run.
+
+Foreman looks in three places. A recipe with the same file name in an earlier place hides the later ones:
+
+1. `.foreman-recipes/` in the repository (`source: repo`)
+2. `recipes/` next to `config.json` (`source: user`; `foreman config` names the folder)
+3. `recipes/` in foreman's own folder (`source: built-in`)
+
+Five come with foreman: `security-review`, `bug-hunt`, `docs-pass`, `dependency-update` and `release-check`. To change one for a single repository, copy it to `.foreman-recipes/` under the same name and edit it. To write your own, add a `.md` file: a first line `# Title`, then a one-line description, and the lines `When:`, `Parts:`, `Check:` and `Ask you:`. Keep it short; the leader reads it in full.
 
 ## Settings (config.json)
 

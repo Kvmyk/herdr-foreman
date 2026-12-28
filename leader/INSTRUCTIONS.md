@@ -31,6 +31,7 @@ Run `foreman brief --json`. It contains:
 - `harnesses` and `families`: strengths, `release` (newest version of the program) and dated facts. A family's `tendencies` are dated benchmark facts (score, rank, harness, date); `latest` is its newest model. `stale: true`: its newest fact is older than 90 days. `unproven: true`: no facts at all, so give it a smaller part.
 - `rules`, `categories`, `modelFacts` (context size, price per million tokens), `stats` (the user's own results; `trusted` from 5 results) and `maxWorkers`.
 - `skills` (missing when the user turned it off): the `stacks` found in this project and `candidates` from foreman's catalog, with the `categories` they are for, whether they are `installed`, and what each `requires`. Its `stats`, when present, compare parts done with a skill and `withoutSkill` in the same category: a hint, not proof.
+- `recipes` (missing when there are none): task recipes, see Step 1.
 
 ## Step 1: read the repository
 
@@ -38,7 +39,7 @@ First read every file and link the user pointed to (the "Files the user pointed 
 
 Read enough to split the task well: structure, README, how to build, how to run the tests. Note the build and test commands and which files each part touches; the briefs pass them on so workers do not explore the repo again.
 
-Recipes: if the repo has a `.foreman-recipes/` folder, or there is a `recipes/` folder next to foreman's `config.json` (`foreman config` names it), list its `.md` files. A recipe describes a task that comes back (for example "release", "dependency update", "security review"): when it applies, the parts and their roles, the validation commands, and when to escalate to the user. If one fits the task, start the plan from it and say so in one line. It is a starting point: still adapt the parts to this repo and this task, and the user still approves as in every run.
+Recipes: the brief's `recipes` lists the recipes foreman found, each with its `name`, `source` (`repo`: `.foreman-recipes/` in the repository; `user`: `recipes/` next to `config.json`; `built-in`: shipped with foreman), a one-line `summary` and the `path` to read. A recipe in the repository or in the user's folder replaces a built-in one of the same name. A recipe describes a task that comes back (for example "release check", "dependency update", "security review"): when it applies, the parts and their roles, the validation commands, and when to ask the user. If one fits the task, read it, start the plan from it and say so in one line. It is a starting point: still adapt the parts to this repo and this task, and the user still approves as in every run. If `recipes` is missing, there are none.
 
 ## Step 2: plan
 
