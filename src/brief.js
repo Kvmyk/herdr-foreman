@@ -80,7 +80,7 @@ export function briefSkills({ stacks, candidates, stats = {} }) {
 }
 
 // now: when given, old knowledge adds a warning.
-export function buildBrief({ agents, knowledge, knowledgeSource = null, modelsDev, stats, config, warnings = [], repoDirty = null, limit = 25, startFailures = {}, skills = null, now = null }) {
+export function buildBrief({ agents, knowledge, knowledgeSource = null, modelsDev, stats, config, warnings = [], repoDirty = null, limit = 25, startFailures = {}, skills = null, recipes = [], now = null }) {
   const families = new Set();
   const modelFacts = {};
   const ready = [];
@@ -147,6 +147,7 @@ export function buildBrief({ agents, knowledge, knowledgeSource = null, modelsDe
     modelFacts,
     stats,
     skills,
+    recipes,
     maxWorkers: config.maxWorkers,
     budgetUsd: config.budgetUsd,
     // Only when true: the leader asks the user about unsaved changes before spawning.

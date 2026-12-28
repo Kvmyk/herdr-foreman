@@ -28,6 +28,7 @@ import { setupSettings, prepareWorktrees, formatSetup as formatWorktreeSetup } f
 import { afterWait, afterMerge, afterLand, afterCleanup } from './history.js';
 import { takePrefs } from './start-prefs.js';
 import { runAsk } from './ask.js';
+import { findRecipes } from './recipes.js';
 import { formatStatsMd } from './summary.js';
 import { runDemo } from './demo.js';
 import { ensureLauncher, runLauncher, stopLauncher, LAUNCHER_NAME } from './launcher.js';
@@ -393,6 +394,7 @@ function defaultOps(deps) {
         modelsDev: know.modelsDev,
         stats: computeStats(journal),
         skills,
+        recipes: findRecipes({ repo: repo ?? deps.cwd, configFile: deps.paths.config, readdir: deps.readdir, readFile: deps.readFile }),
         config: cfg,
         warnings,
         repoDirty,

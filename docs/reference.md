@@ -7,6 +7,7 @@ The details behind the [README](../README.md) (`foreman --help` shows the comman
 - [Supported agents](#supported-agents)
 - [Subcommands](#subcommands)
 - [Files](#files)
+- [Recipes](#recipes)
 - [Settings (config.json)](#settings-configjson)
 - [Advanced install](#advanced-install-as-a-command-or-set-up-by-hand)
 - [Herdr app: prompt details and what setup changes](#herdr-app-prompt-details-and-what-setup-changes)
@@ -122,9 +123,22 @@ Everything lives in `~/.herdr-foreman/` (set `FOREMAN_HOME` to move it):
 | `journal.jsonl` | Your results |
 | `worktrees/` | Worker worktrees, outside your repository |
 | `runs/` | One record per task, plus worker reports |
+| `recipes/` | Optional: your own task recipes, see [Recipes](#recipes) |
 | `skills/` | Catalog skills you installed, with a hash of every file |
 | `skill-catalog-cache.json` | Latest validated update catalog. The installed skill keeps its accepted version independently. |
 | `skill-copies.json` | The copies `foreman skills add` made in your agents' folders, so `remove` can undo them |
+
+## Recipes
+
+A recipe is a short Markdown file for a task that comes back: when it applies, the parts and their roles, the checks to run, and when to ask you. `foreman brief` lists the recipes it found, each with its name, where it comes from and its path, so the leader reads the right file however foreman was installed (plugin, npm or a clone). The leader starts the plan from a recipe that fits and says so; you still approve as in every run.
+
+Foreman looks in three places. A recipe with the same file name in an earlier place hides the later ones:
+
+1. `.foreman-recipes/` in the repository (`source: repo`)
+2. `recipes/` next to `config.json` (`source: user`; `foreman config` names the folder)
+3. `recipes/` in foreman's own folder (`source: built-in`)
+
+Five come with foreman: `security-review`, `bug-hunt`, `docs-pass`, `dependency-update` and `release-check`. To change one for a single repository, copy it to `.foreman-recipes/` under the same name and edit it. To write your own, add a `.md` file: a first line `# Title`, then a one-line description, and the lines `When:`, `Parts:`, `Check:` and `Ask you:`. Keep it short; the leader reads it in full.
 
 ## Settings (config.json)
 
