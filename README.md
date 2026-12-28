@@ -70,11 +70,13 @@ Reply `none` to finish the review without asking for fixes. If the selected lead
 3. The lead collects committed work on a separate run branch, checks it, and asks whether to merge it into your branch, keep the run branch for later, or send feedback to the workers.
 4. The lead cleans up the worker worktrees and records how each worker did.
 
+To share a run, `foreman show --task <slug> --md` prints a Markdown summary to paste. By default it leaves out paths, the repository name, the branch, and the task text. `foreman runs` lists the slugs.
+
 [Subcommands](docs/reference.md#subcommands) · [Layout settings](docs/reference.md#settings-configjson)
 
 ## Safety
 
-A worktree is not a sandbox, and agents run with your user account. Coding agents use their configured providers, and foreman can download public benchmark and model data.
+A worktree is not a sandbox, and agents run with your user account. Coding agents use their configured providers. Foreman itself sends no code or tasks anywhere. It downloads public benchmark and model data and its skill catalog, each at most once a day, and the files of a skill only when you install or update it. [Does my code leave the computer?](docs/faq.md#does-my-code-leave-the-computer)
 
 **What is only an instruction to the model**
 
@@ -104,9 +106,13 @@ A worktree is not a sandbox, and agents run with your user account. Coding agent
 
 The lead chooses among installed agents and available models using dated public benchmarks, model information, and your own results for similar work. It gives your results more weight once a task category has at least five recorded results. [How the benchmark and model data are updated](docs/reference.md#keeping-the-knowledge-up-to-date)
 
+The lead can also give each worker up to two skills from a small catalog, but only skills you have installed. `foreman skills stack` shows which ones fit your project, `foreman skills add <id>` installs one after asking, and `foreman skills refresh` reviews updates. Nothing is installed or updated without your OK. [Skills for workers](docs/reference.md#skills-for-workers)
+
 ## Describing the task
 
 Describe the result you want in your own words. Use `@path` to point to a project file, `/name` to point to a skill or agent command, or paste a link to an issue or doc. You can also pass a longer task with `foreman -f task.md`. [Prompt and command-line options](docs/reference.md#describing-a-task) · [Examples](docs/examples.md)
+
+Five recipes come with foreman: security review, bug hunt, docs pass, dependency update, and release check. The lead starts its plan from one that fits, and you can add your own. [Recipes](docs/reference.md#recipes)
 
 ## Other ways to install
 
