@@ -1,6 +1,9 @@
 <h1 align="center">
-  <img src="https://raw.githubusercontent.com/Kvmyk/herdr-foreman/assets/banner.png" alt="herdr-foreman. One task. The coding agents you already have. You decide what gets merged." width="100%">
+  <img src="https://raw.githubusercontent.com/Kvmyk/herdr-foreman/assets/logo-512.png" alt="Foreman logo" width="136"><br>
+  herdr-foreman
 </h1>
+
+<p align="center"><strong>One task. The coding agents you already have. You decide what gets merged.</strong></p>
 
 <p align="center">
   <a href="https://github.com/Kvmyk/herdr-foreman/releases"><img src="https://img.shields.io/github/v/release/Kvmyk/herdr-foreman" alt="Release"></a>
@@ -84,7 +87,10 @@ Reply `none` to finish the review without asking for fixes. If the selected lead
 ## How a task runs
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Kvmyk/herdr-foreman/assets/how-a-task-runs.png" alt="An example run. One task: Harden @src/jwt.ts /security-review. The lead plans: sec1 on claude, bug1 on codex, test1 on opencode. Each worker in its own worktree: one window each for sec1, bug1 and test1. You approve, then merge: the lead asks which ones, the answer is 1 2 3, and the lead reports merged: sec1, test1." width="600">
+  <picture>
+    <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/Kvmyk/herdr-foreman/assets/how-a-task-runs-phone.png">
+    <img src="https://raw.githubusercontent.com/Kvmyk/herdr-foreman/assets/how-a-task-runs.png" alt="An example run in four steps. One task: Harden @src/jwt.ts /security-review. The lead plans: sec1 on claude, bug1 on codex, test1 on opencode. Each worker in its own worktree: one window each for sec1, bug1 and test1. You approve and merge: the lead asks which ones, the answer is 1 2 3, and the lead reports merged: sec1, test1." width="100%">
+  </picture>
 </p>
 
 1. The lead opens in a new tab, shows a plan, and starts each worker in a separate Git worktree and terminal pane or tab. Each worktree has its own branch and working folder.
