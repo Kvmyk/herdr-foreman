@@ -1,10 +1,16 @@
-# herdr-foreman — Run one task across your coding agents
+# herdr-foreman
 
 [![Release](https://img.shields.io/github/v/release/Kvmyk/herdr-foreman)](https://github.com/Kvmyk/herdr-foreman/releases)
 [![License: MIT](https://img.shields.io/github/license/Kvmyk/herdr-foreman)](LICENSE)
 [![CI](https://github.com/Kvmyk/herdr-foreman/actions/workflows/ci.yml/badge.svg)](https://github.com/Kvmyk/herdr-foreman/actions/workflows/ci.yml)
 
-Give foreman one task in [Herdr](https://herdr.dev), a terminal workspace for coding agents. A lead agent splits the task across separate copies of your Git project, then picks an agent and model for each part using dated public benchmarks and your own past results when there are enough. Foreman runs tasks and keeps run records on your machine. Its commands never push or open pull requests. Use it on Windows, macOS, or Linux in Herdr's terminal or desktop app, and steer app runs from your phone.
+**One task. The coding agents you already have. You decide what gets merged.**
+
+[Herdr](https://herdr.dev) gives coding agents their own terminals. Foreman gives a lead agent your task and lets it split the work across separate copies of your Git project.
+
+- The lead picks an agent and model for each part from what you have signed in or configured, guided by dated public benchmarks and your own results.
+- Git work and run records stay on your machine. Foreman commands never push or open a pull request.
+- Use Herdr's terminal or desktop app on Windows, macOS, or Linux, and steer app runs from your phone.
 
 <p align="center"><img src="https://raw.githubusercontent.com/Kvmyk/herdr-foreman/assets/demo-desktop.gif" alt="In the Herdr app, foreman takes one task with an @file and a /skill, and its leader splits it across claude, codex and opencode, each in its own worktree" width="100%"></p>
 
@@ -15,6 +21,8 @@ Give foreman one task in [Herdr](https://herdr.dev), a terminal workspace for co
 ### Try the demo
 
 With Node.js 20+ and Git, run `npx github:Kvmyk/herdr-foreman demo`. If you already have the `foreman` command, run `foreman demo`. This labelled terminal simulation takes about 30 seconds. It runs without Herdr or a coding agent, so there are no agent charges.
+
+A real run uses one agent session for the lead plus one for every worker, and the cost depends on the agents and plans you use. [Run costs](docs/faq.md#roughly-what-does-a-run-cost)
 
 ### Run a real task
 
@@ -39,7 +47,17 @@ Paste the review task below. Finish with a blank line in the terminal prompt or 
 Review this project for missing tests and unclear docs. Report findings with file paths. Make no changes to project files.
 ```
 
-The lead agent opens in a new tab, shows a plan and brings back a numbered list of proposals. Reply `none` to decline the fixes. If the selected lead agent is unavailable, choose your agent in the desktop prompt or enter `/leader <kind>` on its own line in the terminal prompt before the task. [More examples](docs/examples.md) · [Setup help](docs/troubleshooting.md)
+The lead agent opens in a new tab, shows a plan, and reports what the workers find. Here's a made-up example of the proposal list and reply.
+
+```text
+1. [medium] test/export.test.js: add a test for an empty export
+2. [low] docs/exports.md: explain where exports are saved
+
+Lead: Which items should be done?
+You: 1 yes, 2 no
+```
+
+Reply `none` to finish the review without asking for fixes. If the selected lead agent is unavailable, choose your agent in the desktop prompt or enter `/leader <kind>` on its own line in the terminal prompt before the task. [More examples](docs/examples.md) · [Setup help](docs/troubleshooting.md)
 
 ## What is herdr?
 
@@ -56,16 +74,31 @@ The lead agent opens in a new tab, shows a plan and brings back a numbered list 
 
 ## Safety
 
-Each worker starts in a separate Git worktree under your user account. A worktree separates working files. The agent can still access whatever its permissions allow. The coding agents use their configured providers, and foreman can download public benchmark and model data.
+A worktree is not a sandbox, and agents run with your user account. Coding agents use their configured providers, and foreman can download public benchmark and model data.
 
-- **The lead agent's instructions** tell it to ask before running `foreman land`, to wait for your choice of proposals on open-ended tasks, and to keep workers in their own worktrees. The instructions also forbid pushes and pull requests.
-- **What the commands check.** `foreman dispatch` checks that the proposals it sends are approved for that worker. Calling `foreman land` directly attempts the merge without checking for approval. When you land into your checkout, tracked changes that still match the run's starting snapshot can be committed before the merge. [Landing a run](docs/reference.md#landing-a-run)
-- **Push guard.** Foreman gives each worker a failing push hook and unusable push URLs for its remotes to stop accidental pushes. An agent with enough permissions can bypass the guard. The worker's hook path also takes the place of the repository's usual hooks. `foreman merge` skips workers with uncommitted changes and warns when a guard is missing.
-- **Agent permissions.** Foreman answers folder-trust questions for its own worker worktrees. Auto mode can change the agents' permissions, including the lead agent in your own checkout if you choose auto mode before starting. On Windows, Codex auto mode disables its sandbox. Review the [auto-mode flags](docs/reference.md#agent-permissions-in-auto-mode) and any `worktreeSetup` command in the project's `.foreman.json` before running in an unfamiliar repo.
+**What is only an instruction to the model**
+
+- The lead asks before running `foreman land`. On open-ended tasks, it asks which proposals to implement before assigning the fixes.
+- Workers stay in their own worktrees. Agents must avoid pushes and pull requests.
+
+**What software enforces**
+
+- Foreman starts each worker in a separate Git worktree and branch. `foreman dispatch` checks that each proposal was approved for that worker.
+- Worker worktrees use a failing push hook and unusable remote push URLs to block accidental pushes. An agent can bypass this guard if it has enough permissions. The guard replaces the repository's usual hooks in those worktrees.
+- `foreman merge` skips workers with uncommitted changes and warns if a push guard is missing. A direct `foreman land` call attempts the merge without checking approval. It can commit tracked changes that still match the starting snapshot before merging into your checkout. [Landing a run](docs/reference.md#landing-a-run)
+
+**On Windows, Codex runs without a sandbox in auto mode.** Auto mode can also apply to the lead in your own checkout when you choose it before starting. Foreman answers folder-trust prompts in worker worktrees in either mode. Review any `worktreeSetup` command in an unfamiliar project's `.foreman.json`. [Agent permissions in auto mode](docs/reference.md#agent-permissions-in-auto-mode)
 
 ## Why foreman
 
-Use foreman when a Git task has parts that can run in parallel, such as a tests pass and a docs pass. You can use agents from different vendors, or multiple sessions of the same agent. Each worker has its own branch, and you can follow their progress or answer questions in the lead's terminal. For a small fix, consider the cost of starting a lead and a worker. [Run costs](docs/faq.md#roughly-what-does-a-run-cost)
+| | By hand | Subagents inside one tool | foreman |
+|---|---|---|---|
+| Split the task | You assign the work | The main agent assigns the work | The lead shows its plan and assigns the work |
+| Pick agents | You start each agent | The tool provides the available agents | The lead picks from the agents you already use |
+| Keep files separate | You set up panes and worktrees | Depends on the tool | A Git worktree and branch per worker |
+| Review changes | You collect and review the work | Depends on the tool | The lead collects the work and is told to ask before merging |
+
+**When foreman is the wrong tool.** Use one agent for a trivial fix or work that cannot be split. Foreman needs a Git project. Choose a tool that provides a sandbox if you need a hard boundary around the agents.
 
 ## Choosing agents
 
