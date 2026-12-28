@@ -21,6 +21,7 @@ See what foreman does without installing anything: `foreman demo` plays a 30-sec
 - The install scripts now check that npm is installed and that its global folder can be found before they run setup, and say what to do when either is missing.
 - The README is shorter: the auto-mode flags, the landing rules and the phone details moved to the reference.
 - The README, the reference and the FAQ now say exactly what software enforces, what is only an instruction to the agents, and what foreman downloads.
+- The Herdr desktop prompt shows the new foreman logo: a dark helmet on a yellow tile, with wider gaps between the ribs so they stay open at small sizes. `foreman setup` replaces the old `logo.svg` when it updates the mod.
 
 ## [0.17.1] - 2026-12-28
 
