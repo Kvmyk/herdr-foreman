@@ -6,6 +6,11 @@ Convention: each release section starts with a highlight of 1-2 lines saying wha
 
 ## [Unreleased]
 
+### Fixed
+
+- `foreman spawn --effort` and `foreman respawn --effort` now reach codex workers (as `-c model_reasoning_effort=<level>`) and pi workers (as `--thinking <level>`); before, the effort was dropped with only a warning. The journal records the effort only where it was passed.
+- The reference says what to put in `leaderArgs` for the effort of a codex or pi leader; `--effort` works only for claude and agy.
+
 ## [0.17.0] - 2026-12-24
 
 The leader can give each worker up to two hand-picked skills that fit your project; you decide which ones get installed and updated. Codex workers start again.
