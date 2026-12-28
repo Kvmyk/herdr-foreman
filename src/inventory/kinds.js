@@ -182,7 +182,7 @@ export const PROBES = Object.freeze({
     leanArgs: { leader: [...CLAUDE_LEAN, `${CLAUDE_TOOLS},WebFetch,WebSearch,AskUserQuestion`], worker: [...CLAUDE_LEAN, CLAUDE_TOOLS] },
     verified: true,
   },
-  // agy takes its effort from the model id; with --model, --effort makes it ignore the model.
+  // agy takes its effort from the model id; agy 1.6.4 rejects --model with a --effort that differs.
   agy: {
     probe: probeAgy, modelArgs: flag('--model'), effortArgs: flag('--effort'), effortFromModel: true,
     // --mode auto still asks before every shell command; this flag approves them. Workers run in
@@ -192,7 +192,7 @@ export const PROBES = Object.freeze({
   opencode: { probe: probeOpencode, modelArgs: flag('--model'), listsModels: true, autoArgs: ['--auto'], verified: true },
   // pi never asks for permission.
   // --approve trusts the project-local files (.pi) of the folder it starts in, which otherwise asks at startup.
-  pi: { probe: probePi, modelArgs: flag('--model'), listsModels: true, autoArgs: [], trustArgs: () => ['--approve'], verified: true },
+  pi: { probe: probePi, modelArgs: flag('--model'), effortArgs: flag('--thinking'), listsModels: true, autoArgs: [], trustArgs: () => ['--approve'], verified: true },
   // --approval-mode yolo approves every tool call (from gemini's docs; gemini is not installed on every machine).
   gemini: { probe: probeGemini, modelArgs: flag('-m'), autoArgs: ['--approval-mode', 'yolo'], verified: true },
   // Never asks. On Windows the workspace-write sandbox makes every shell command hang and every
@@ -202,6 +202,9 @@ export const PROBES = Object.freeze({
   // the --add-dir folders and has no network, so git push and gh fail.
   codex: {
     probe: probeCodex, modelArgs: flag('-m'), verified: false,
+    // The TUI has no effort flag (only "codex exec --effort"), -c sets it; checked with codex 0.180.
+    // Unquoted: TOML parsing falls back to the plain string, and a .cmd shim takes no double quotes.
+    effortArgs: (level) => ['-c', `model_reasoning_effort=${level}`],
     autoArgs: ({ dirs = [], platform = process.platform } = {}) => (platform === 'win32'
       ? ['--dangerously-bypass-approvals-and-sandbox']
       : ['--ask-for-approval', 'never', '--sandbox', 'workspace-write', ...dirs.flatMap((d) => ['--add-dir', d])]),
