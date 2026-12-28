@@ -6,7 +6,9 @@ Convention: each release section starts with a highlight of 1-2 lines saying wha
 
 ## [Unreleased]
 
-The skills foreman offers stay up to date between releases, and each change to them is reviewed by a person first.
+## [0.19.0] - 2026-12-28
+
+The skills foreman offers stay up to date between releases, and each change to them is reviewed by a person first. Python and React Native projects now get skills of their own.
 
 ### Added
 
@@ -400,7 +402,8 @@ First public release.
 - Lower token use: `foreman wait` instead of polling, lean Claude starts, effort per worker and compact JSON.
 - Logo, banners, demo video, GIF and LinkedIn cut, with the scripts that make them.
 
-[Unreleased]: https://github.com/Kvmyk/herdr-foreman/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/Kvmyk/herdr-foreman/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/Kvmyk/herdr-foreman/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/Kvmyk/herdr-foreman/compare/v0.17.1...v0.18.0
 [0.17.1]: https://github.com/Kvmyk/herdr-foreman/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/Kvmyk/herdr-foreman/compare/v0.16.0...v0.17.0
