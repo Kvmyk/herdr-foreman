@@ -93,7 +93,9 @@ export function demoSteps(ui) {
   say(`  2. ${ui.cyan(INSTALL)}`);
   say(ui.dim(`     or: ${INSTALL_NPM}, then foreman setup`));
   say(`  3. in a git project, start with a task that only reads:`);
-  say(`     foreman "Review this project for bugs. Only report proposals."`, 0);
+  say(`     Review this project for bugs. Only report proposals.`);
+  say(ui.dim(`     In herdr press Ctrl+B, then F, and paste it. With the foreman`));
+  say(ui.dim(`     command: foreman "<that task>"`), 0);
   return steps;
 }
 
