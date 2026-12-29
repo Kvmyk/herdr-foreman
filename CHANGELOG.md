@@ -6,6 +6,15 @@ Convention: each release section starts with a highlight of 1-2 lines saying wha
 
 ## [Unreleased]
 
+## [0.19.2] - 2026-12-29
+
+The README opens with the logo and the tagline as text, and the picture of how a task runs reads from left to right.
+
+### Changed
+
+- The README opens with the logo, the name and the tagline as text instead of a banner image.
+- "How a task runs" in the README shows its four steps side by side in one wide picture, with a separate 2 by 2 version for phones.
+
 ## [0.19.1] - 2026-12-28
 
 The README has a new look: a banner with the logo, the new demo GIF, and a picture of how a task runs.
@@ -412,7 +421,8 @@ First public release.
 - Lower token use: `foreman wait` instead of polling, lean Claude starts, effort per worker and compact JSON.
 - Logo, banners, demo video, GIF and LinkedIn cut, with the scripts that make them.
 
-[Unreleased]: https://github.com/Kvmyk/herdr-foreman/compare/v0.19.1...HEAD
+[Unreleased]: https://github.com/Kvmyk/herdr-foreman/compare/v0.19.2...HEAD
+[0.19.2]: https://github.com/Kvmyk/herdr-foreman/compare/v0.19.1...v0.19.2
 [0.19.1]: https://github.com/Kvmyk/herdr-foreman/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/Kvmyk/herdr-foreman/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/Kvmyk/herdr-foreman/compare/v0.17.1...v0.18.0
