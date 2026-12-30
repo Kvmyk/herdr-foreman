@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { PROBES, HERDR_KINDS, autoArgsOf, trustArgsOf } from '../src/inventory/kinds.js';
+import { PROBES, HERDR_KINDS, autoArgsOf, trustArgsOf, startForm } from '../src/inventory/kinds.js';
 import { inventory, saveAgents } from '../src/inventory/index.js';
 import { fakeRun } from './helpers.js';
 
@@ -78,6 +78,57 @@ test('opencode classifies access by provider', async () => {
     'google/gemini-3.5-flash': 'api',
   });
   assert.equal(r.defaultModel, 'github-copilot/gpt-5.3-codex');
+});
+
+const oc2 = (over = {}) => ({
+  'opencode --version': { stdout: 'opencode v2.7.0\n' },
+  'opencode models --standalone': { stdout: 'opencode/big-pickle\nopencode/hy4-flash-free\n' },
+  'opencode debug config --standalone': { stdout: '[]' },
+  ...over,
+});
+
+test('opencode 2.x lists its models without starting its shared service', async () => {
+  const run = fakeRun(oc2());
+  const r = await PROBES.opencode.probe(ctx(run));
+  assert.equal(r.status, 'ready');
+  assert.deepEqual(r.models.map((m) => m.id), ['opencode/big-pickle', 'opencode/hy4-flash-free']);
+  assert.equal(r.defaultModel, null);
+  assert.ok(run.calls.every((c) => c.args[0] === '--version' || c.args.includes('--standalone')));
+});
+
+test('opencode: the configured model is the default, before the last used one', async () => {
+  const state = path.join('/x/state', 'opencode', 'model.json');
+  const files = { [state]: { recent: [{ providerID: 'opencode', modelID: 'big-pickle' }] } };
+  const env = { XDG_STATE_HOME: '/x/state' };
+  // XDG_STATE_HOME moves the last used model.
+  assert.equal((await PROBES.opencode.probe(ctx(fakeRun(oc2()), { files, env }))).defaultModel, 'opencode/big-pickle');
+  const doc = (model) => ({ type: 'document', info: { model } });
+  const docs = [doc({ providerID: 'opencode', model: 'iceman-free' }), doc({ providerID: 'opencode', model: 'hy4-flash-free' }), { type: 'document', info: {} }, { type: 'directory', path: '/x' }];
+  const two = fakeRun(oc2({ 'opencode debug config --standalone': { stdout: JSON.stringify(docs) } }));
+  assert.equal((await PROBES.opencode.probe(ctx(two, { files, env }))).defaultModel, 'opencode/hy4-flash-free');
+  const one = fakeRun({
+    'opencode --version': { stdout: '1.19.6\n' }, 'opencode models': { stdout: 'opencode/big-pickle\nopencode/hy4-flash-free\n' },
+    'opencode debug config': { stdout: JSON.stringify({ model: 'opencode/hy4-flash-free' }) },
+  });
+  assert.equal((await PROBES.opencode.probe(ctx(one, { files, env }))).defaultModel, 'opencode/hy4-flash-free');
+});
+
+test('opencode 2.x takes its model from a variable, 1.x and an unknown version from --model', () => {
+  for (const version of ['1.19.6', null, 'garbled']) {
+    const form = startForm('opencode', version);
+    assert.deepEqual(form.modelArgs('a/b'), ['--model', 'a/b']);
+    assert.equal(form.modelEnv, undefined);
+    assert.equal(form.startArgs, undefined);
+  }
+  for (const version of ['opencode v2.7.0', '2.0.1', 'opencode v10.1.0']) {
+    const form = startForm('opencode', version);
+    assert.deepEqual(form.modelArgs('a/b'), []);
+    assert.deepEqual(form.modelEnv('a/b'), { OPENCODE_CONFIG_CONTENT: { model: 'a/b' } });
+    assert.deepEqual(form.startArgs, ['--standalone']);
+    assert.deepEqual(autoArgsOf(form), ['--auto']);
+  }
+  assert.equal(startForm('claude', 'opencode v2.7.0'), PROBES.claude);
+  assert.equal(startForm('cursor'), undefined);
 });
 
 test('pi parses table', async () => {

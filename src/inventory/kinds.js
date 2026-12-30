@@ -56,14 +56,55 @@ async function probeAgy({ run, readJson, home, timeoutMs, signal }) {
   return ready(models, match?.id ?? null);
 }
 
-async function probeOpencode({ run, readJson, home, timeoutMs, signal }) {
-  const res = await run('opencode', ['models'], { timeoutMs, signal });
-  const ids = res.code === 0 ? lines(res.stdout).filter((l) => /^[\w.-]+\/\S+$/.test(l)) : [];
+// opencode 1.x prints "1.19.6" for --version, 2.x "opencode v2.7.0".
+export const isOpencode2 = (version) => Number(/^(?:opencode\s+)?v?(\d+)\./i.exec(version ?? '')?.[1] ?? 0) >= 2;
+
+// The model ids "opencode models" lists. In 2.x that command starts the shared background service
+// and leaves it running, unless --standalone is given; 1.x does not know the flag.
+const opencodeArgs = (args, two) => (two ? [...args, '--standalone'] : args);
+const opencodeIds = (res) => (res.code === 0 ? lines(res.stdout).filter((l) => /^[\w.-]+\/\S+$/.test(l)) : []);
+
+// The model of the user's config, as "opencode debug config" reports it: 1.x prints one merged
+// config, 2.x a list of sources in which the last one with a model wins. Null when there is none.
+function opencodeConfiguredModel(res) {
+  let config;
+  try {
+    config = JSON.parse(res.stdout);
+  } catch {
+    return null;
+  }
+  const model = Array.isArray(config) ? config.findLast((c) => c?.info?.model)?.info.model : config?.model;
+  if (typeof model === 'string') return model;
+  return model?.providerID && model.model ? `${model.providerID}/${model.model}` : null;
+}
+
+async function probeOpencode({ run, env = {}, readJson, home, timeoutMs, signal }) {
+  const options = { timeoutMs, signal };
+  const version = await run('opencode', ['--version'], options).catch(() => null);
+  const two = isOpencode2(version && firstLine(version));
+  const [res, config] = await Promise.all([
+    run('opencode', opencodeArgs(['models'], two), options),
+    run('opencode', opencodeArgs(['debug', 'config'], two), options).catch(() => null),
+  ]);
+  const ids = opencodeIds(res);
   if (!ids.length) return unavailable(`no models; add a provider with "opencode auth login" (${firstLine(res)})`);
-  const recent = readJson(path.join(home, '.local', 'state', 'opencode', 'model.json'))?.recent?.[0];
-  const defaultModel = recent ? `${recent.providerID}/${recent.modelID}` : null;
+  // opencode itself takes the configured model before the last used one.
+  const state = env.XDG_STATE_HOME || path.join(home, '.local', 'state');
+  const recent = readJson(path.join(state, 'opencode', 'model.json'))?.recent?.[0];
+  const defaultModel = (config && opencodeConfiguredModel(config)) ?? (recent ? `${recent.providerID}/${recent.modelID}` : null);
   return ready(ids.map((id) => ({ id, access: accessForModel(id) })), defaultModel);
 }
+
+// How opencode 2.x starts. Its terminal UI has no --model (it stops at the flag), so the model goes
+// in as config through a variable, which wins over the project's and the user's own config. The
+// variable is read by the server, and the shared one has the first worker's: hence --standalone.
+const OPENCODE_2 = Object.freeze({
+  modelArgs: () => [],
+  modelEnv: (model) => ({ OPENCODE_CONFIG_CONTENT: { model } }),
+  startArgs: ['--standalone'],
+  // 2.x starts with another model, without a word, when it does not offer the one asked for.
+  offered: async (run, options) => opencodeIds(await run('opencode', opencodeArgs(['models'], true), options)),
+});
 
 async function probePi({ run, readJson, home, timeoutMs, signal }) {
   const res = await run('pi', ['--list-models'], { timeoutMs, signal });
@@ -189,7 +230,10 @@ export const PROBES = Object.freeze({
     // foreman's own worktrees, where the push guard applies.
     autoArgs: ['--dangerously-skip-permissions'], verified: true,
   },
-  opencode: { probe: probeOpencode, modelArgs: flag('--model'), listsModels: true, autoArgs: ['--auto'], verified: true },
+  opencode: {
+    probe: probeOpencode, modelArgs: flag('--model'), listsModels: true, autoArgs: ['--auto'], verified: true,
+    forVersion: (version) => (isOpencode2(version) ? OPENCODE_2 : null),
+  },
   // pi never asks for permission.
   // --approve trusts the project-local files (.pi) of the folder it starts in, which otherwise asks at startup.
   pi: { probe: probePi, modelArgs: flag('--model'), effortArgs: flag('--thinking'), listsModels: true, autoArgs: [], trustArgs: () => ['--approve'], verified: true },
@@ -213,6 +257,15 @@ export const PROBES = Object.freeze({
     trustArgs: ({ worktree }) => ['-c', `projects={${JSON.stringify(worktree)}={trust_level="trusted"}}`],
   },
 });
+
+// The entry of a kind for the installed version: a kind with forVersion starts differently in some.
+// modelEnv(model) gives variables whose JSON value gets the model merged in (agent-env.js),
+// startArgs are passed at every worker start. An unknown version gets the entry as it stands.
+export function startForm(kind, version = null) {
+  const probe = PROBES[kind];
+  const form = version ? probe?.forVersion?.(version) : null;
+  return form ? { ...probe, ...form } : probe;
+}
 
 // How a prompt foreman pastes into an agent gets submitted (see submitIfStuck).
 // The paste comes with an enter, but codex, opencode, pi and agy often lose it
