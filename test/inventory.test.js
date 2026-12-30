@@ -163,24 +163,68 @@ test('saveAgents keeps kind and status and never fails the list', () => {
   assert.equal(saveAgents({ writeFile: () => { throw new Error('read-only'); }, file: '/h/agents.json' }, agents), agents);
 });
 
-test('inventory cancels slow probes and waits for subprocess cleanup', async () => {
-  let versionSignal;
+test('inventory cancels slow probes, waits for subprocess cleanup and asks the version after that', async () => {
   let cleaned = false;
-  const run = async (_cmd, args, { signal }) => {
+  const run = async (_cmd, args, { signal, timeoutMs }) => {
     if (args[0] === '--version') {
-      versionSignal = signal;
+      assert.equal(cleaned, true, 'the version does not compete with the check');
+      assert.equal(signal, undefined, 'and has a limit of its own');
+      assert.equal(timeoutMs, 10000);
       return { stdout: '1\n' };
     }
     await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }));
-    assert.equal(signal, versionSignal);
     await new Promise((resolve) => setImmediate(resolve));
     cleaned = true;
     return { timedOut: true };
   };
   const list = await inventory({ run, which: (k) => (k === 'agy' ? '/bin/agy' : null), env: {}, home, readJson: () => null, exists: () => false, timeoutMs: 50 });
   assert.equal(list[0].status, 'unknown');
-  assert.equal(list[0].reason, 'probe timed out');
+  assert.equal(list[0].code, 'timeout');
+  assert.equal(list[0].reason, 'no answer to "agy models" within 0.05 s; the agent may be slow, not broken');
+  assert.equal(list[0].version, '1');
   assert.equal(cleaned, true);
+});
+
+const AT = Date.parse('2026-12-30T12:00:00Z');
+const HOUR = 3600 * 1000;
+const agyReady = { kind: 'agy', path: '/bin/agy', version: null, verified: true, status: 'ready', reason: null, models: [{ id: 'gemini-x', access: 'subscription' }], defaultModel: null };
+const ask = (run, over = {}) => inventory({
+  run, which: (k) => (k === 'agy' ? '/bin/agy' : null), env: {}, home, readJson: () => null, exists: () => false, versions: false, now: () => AT, ...over,
+});
+
+test('each agent has its own deadline: long when nothing is remembered, short when something is', async () => {
+  const run = fakeRun([['agy models', { stdout: 'm\n' }], ['pi --list-models', {}]]);
+  await ask(run, { which: (k) => (['agy', 'pi'].includes(k) ? `/bin/${k}` : null), remembered: [{ at: AT - HOUR, agent: agyReady }], rememberedMs: 4000 });
+  const [agy, pi] = ['agy', 'pi'].map((k) => run.calls.find((c) => c.cmd === k).opts);
+  assert.equal(agy.timeoutMs, 4000);
+  assert.equal(pi.timeoutMs, 45000);
+  assert.notEqual(agy.signal, pi.signal);
+  // The result of another copy of the program says nothing about this one.
+  const moved = fakeRun([['agy models', { stdout: 'm\n' }]]);
+  await ask(moved, { remembered: [{ at: AT - HOUR, agent: { ...agyReady, path: '/old/agy' } }], rememberedMs: 4000 });
+  assert.equal(moved.calls[0].opts.timeoutMs, 45000);
+});
+
+test('a remembered result stands in for a live check that timed out, marked stale', async () => {
+  const slow = fakeRun([['agy models', { code: null, timedOut: true }]]);
+  const old = { ...agyReady, reason: 'configured model "x" is not offered any more' };
+  const [a] = await ask(slow, { remembered: [{ at: AT - 3 * HOUR, agent: old }], rememberedMs: 4000 });
+  assert.equal(a.status, 'ready');
+  assert.deepEqual(a.models, agyReady.models);
+  assert.equal(a.stale, true);
+  assert.equal(a.checkedAt, '2026-12-30T09:00:00.000Z');
+  assert.equal(a.reason, 'configured model "x" is not offered any more; live check timed out after 4 s, this result is from 3 h ago');
+  assert.equal(old.stale, undefined, 'what is remembered stays as it was');
+});
+
+test('a remembered result never replaces a live answer or another error', async () => {
+  const remembered = [{ at: AT - HOUR, agent: agyReady }];
+  const [out] = await ask(fakeRun([['agy models', { code: 1, stderr: 'please sign in' }]]), { remembered });
+  assert.deepEqual([out.status, out.stale], ['unavailable', undefined]);
+  const [broken] = await ask(async () => { throw new Error('spawn EACCES'); }, { remembered });
+  assert.deepEqual([broken.status, broken.code, broken.reason, broken.stale], ['unknown', 'probe_error', 'spawn EACCES', undefined]);
+  const [other] = await ask(fakeRun(), { which: (k) => (k === 'kimi' ? '/bin/kimi' : null) });
+  assert.equal(other.code, 'no_probe');
 });
 
 test('inventory honours exclude', async () => {
