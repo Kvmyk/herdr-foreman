@@ -2,6 +2,7 @@
 // whether it can work right now (signed in, has models) and how to pass a model.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { opencodeConfiguredModel } from './opencode-config.js';
 
 export const HERDR_KINDS = Object.freeze([
   'pi', 'claude', 'codex', 'gemini', 'cursor', 'devin', 'agy', 'cline', 'omp', 'mastracode',
@@ -64,34 +65,19 @@ export const isOpencode2 = (version) => Number(/^(?:opencode\s+)?v?(\d+)\./i.exe
 const opencodeArgs = (args, two) => (two ? [...args, '--standalone'] : args);
 const opencodeIds = (res) => (res.code === 0 ? lines(res.stdout).filter((l) => /^[\w.-]+\/\S+$/.test(l)) : []);
 
-// The model of the user's config, as "opencode debug config" reports it: 1.x prints one merged
-// config, 2.x a list of sources in which the last one with a model wins. Null when there is none.
-function opencodeConfiguredModel(res) {
-  let config;
-  try {
-    config = JSON.parse(res.stdout);
-  } catch {
-    return null;
-  }
-  const model = Array.isArray(config) ? config.findLast((c) => c?.info?.model)?.info.model : config?.model;
-  if (typeof model === 'string') return model;
-  return model?.providerID && model.model ? `${model.providerID}/${model.model}` : null;
-}
+// The version comes first in every check: enough for a cold start, but not the check's whole time.
+const OPENCODE_VERSION_MS = 15000;
 
-async function probeOpencode({ run, env = {}, readJson, home, timeoutMs, signal }) {
-  const options = { timeoutMs, signal };
-  const version = await run('opencode', ['--version'], options).catch(() => null);
+async function probeOpencode({ run, env = {}, readJson, home, cwd = process.cwd(), timeoutMs, signal }) {
+  const version = await run('opencode', ['--version'], { timeoutMs: OPENCODE_VERSION_MS, signal }).catch(() => null);
   const two = isOpencode2(version && firstLine(version));
-  const [res, config] = await Promise.all([
-    run('opencode', opencodeArgs(['models'], two), options),
-    run('opencode', opencodeArgs(['debug', 'config'], two), options).catch(() => null),
-  ]);
+  const res = await run('opencode', opencodeArgs(['models'], two), { timeoutMs, signal });
   const ids = opencodeIds(res);
   if (!ids.length) return unavailable(`no models; add a provider with "opencode auth login" (${firstLine(res)})`);
   // opencode itself takes the configured model before the last used one.
   const state = env.XDG_STATE_HOME || path.join(home, '.local', 'state');
   const recent = readJson(path.join(state, 'opencode', 'model.json'))?.recent?.[0];
-  const defaultModel = (config && opencodeConfiguredModel(config)) ?? (recent ? `${recent.providerID}/${recent.modelID}` : null);
+  const defaultModel = opencodeConfiguredModel({ env, home, cwd, two }) ?? (recent ? `${recent.providerID}/${recent.modelID}` : null);
   return ready(ids.map((id) => ({ id, access: accessForModel(id) })), defaultModel);
 }
 
