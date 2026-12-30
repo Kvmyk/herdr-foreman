@@ -478,7 +478,7 @@ ${screen}`;
     const failed = await Promise.all(workers.filter((w) => w.exited).map(async (w) => ({
       kind: w.kind,
       message: [w.error.split(/\r?\n/)[0], screenError(w.screen)].filter(Boolean).join(': '),
-      version: run ? await agentVersion(run, w.kind, { timeoutMs: 4000 }) : null,
+      version: run ? await agentVersion(run, w.kind, { timeoutMs: 10000 }) : null,
     })));
     recordStartResults({
       paths, readFile, writeFile, mkdir, now,

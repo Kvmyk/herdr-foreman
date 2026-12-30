@@ -404,7 +404,7 @@ function defaultOps(deps) {
         warnings,
         repoDirty,
         startFailures: await recentStartFailures({
-          paths: deps.paths, readFile: deps.readFile, now: deps.now, versionOf: (kind) => agentVersion(deps.run, kind, { timeoutMs: 4000 }),
+          paths: deps.paths, readFile: deps.readFile, now: deps.now, versionOf: (kind) => agentVersion(deps.run, kind, { timeoutMs: 10000 }),
         }),
         now: deps.now(),
       });
