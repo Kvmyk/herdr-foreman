@@ -8,9 +8,9 @@
 // layout "grid") the app lays them out. Workers are started as the leader's
 // children, so every Herdr client lists them under it.
 import path from 'node:path';
-import { HERDR_KINDS, PROBES, EFFORT_LEVELS, autoArgsOf, trustArgsOf, startForm } from './inventory/kinds.js';
+import { HERDR_KINDS, EFFORT_LEVELS, autoArgsOf, trustArgsOf, startForm } from './inventory/kinds.js';
 import { planPanes, chooseLayout, MAX_BESIDE_LEADER } from './layout.js';
-import { checkStartFlags, flagsOf, helpTextOf } from './startflags.js';
+import { checkStartFlags, flagsOf, optionalArgs } from './startflags.js';
 import { startVersions, missingModels, workerVariables, noModelWarning } from './startform.js';
 import { modalShown } from './herdr.js';
 import { classifyScreen, describeBlocked } from './blocked.js';
@@ -428,13 +428,7 @@ export async function spawnWorkers({
     if (run) {
       const helpByKind = new Map();
       warnings.push(...await checkStartFlags({ run, byKind: argsOf, helpByKind }));
-      for (const [i, w] of workers.entries()) {
-        const opt = PROBES[w.kind]?.optionalWorkerArgs;
-        if (!opt?.length) continue;
-        if (!helpByKind.has(w.kind)) helpByKind.set(w.kind, await helpTextOf(run, w.kind));
-        const text = helpByKind.get(w.kind);
-        for (const f of opt) if (text?.includes(f) && !startArgs[i].includes(f)) startArgs[i].push(f);
-      }
+      for (const [i, w] of workers.entries()) startArgs[i].push(...await optionalArgs({ run, kind: w.kind, args: startArgs[i], helpByKind }));
     }
     if (backend === 'app') {
       const places = await appPlace({ herdr, pane, newTab, task, workers, layout });

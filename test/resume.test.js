@@ -334,3 +334,17 @@ test('respawn recovers when a blocked start cleared to idle with no dialog, and 
   assert.equal(bad.status, 'not_ready');
   assert.match(bad.error, /agent_error/);
 });
+
+test('respawn passes --no-server to agy only when agy --help lists it', async () => {
+  const exec = (help) => async () => ({ code: 0, stdout: help, stderr: '' });
+  for (const kind of ['herdr', 'app']) {
+    const argsWith = async (help) => {
+      const h = fakeHerdr({ kind });
+      await respawn(h, { run: run({ backend: kind }), spec: 'w1=agy:gemini-helium-high', exec: help === null ? null : exec(help), env: {} });
+      return h.log.find(([k]) => k === 'start')[1].args;
+    };
+    assert.deepEqual(await argsWith('  --model\n  --no-server\n'), ['--model', 'gemini-helium-high', '--no-server']);
+    assert.deepEqual(await argsWith('  --model\n'), ['--model', 'gemini-helium-high']);
+    assert.deepEqual(await argsWith(null), ['--model', 'gemini-helium-high']);
+  }
+});

@@ -5,6 +5,7 @@
 import path from 'node:path';
 import { HERDR_KINDS, startForm } from './inventory/kinds.js';
 import { agentArgs, tabTitle, answerStartDialogs, dialogWarning, watchTrust } from './spawn.js';
+import { optionalArgs } from './startflags.js';
 import { startVersions, missingModels, workerVariables, noModelWarning } from './startform.js';
 import { describeRun, isInside, phaseText } from './history.js';
 import { fail } from './errors.js';
@@ -115,6 +116,7 @@ export async function respawnWorker({ run, herdr, spec, pane = null, newTab = fa
   const version = versions.get(kind) ?? null;
   warnings.push(...await missingModels({ run: exec, workers: [{ name, kind, model }], versions, cwd: w.worktree }));
   const start = agentArgs({ name, kind, model, effort, auto, full, config, dirs: auto && gitDir ? [gitDir] : [], worktree: w.worktree, version });
+  start.args.push(...await optionalArgs({ run: exec, kind, args: start.args }));
   const variables = workerVariables({ worker: { name, kind }, patches: start.env, env, app: backend === 'app' });
   warnings.push(...start.warnings, ...variables.warnings);
   if (backend === 'app') {

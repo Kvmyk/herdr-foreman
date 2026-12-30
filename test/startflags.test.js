@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkStartFlags, flagsOf } from '../src/startflags.js';
+import { checkStartFlags, flagsOf, optionalArgs } from '../src/startflags.js';
 import { appArgv } from '../src/inventory/kinds.js';
 import { recordStartResults, recentStartFailures } from '../src/startfail.js';
 
@@ -18,6 +18,25 @@ test('a flag missing from the agent help is named once per flag', async () => {
 test('an agent whose help cannot be read is skipped', async () => {
   const run = async () => { throw new Error('ENOENT'); };
   assert.deepEqual(await checkStartFlags({ run, byKind: new Map([['codex', ['--x']]]) }), []);
+});
+
+test('a help that timed out or printed nothing says nothing about flags', async () => {
+  for (const res of [{ code: null, stdout: 'usage: codex', stderr: '', timedOut: true }, { code: 0, stdout: '', stderr: '' }, { code: 1, stdout: ' \n', stderr: '\n' }]) {
+    const lines = [];
+    const run = async (cmd, args) => { lines.push([cmd, ...args].join(' ')); return res; };
+    const helpByKind = new Map();
+    assert.deepEqual(await checkStartFlags({ run, byKind: new Map([['agy', ['--model']]]), helpByKind }), []);
+    assert.deepEqual(await optionalArgs({ run, kind: 'agy', args: ['--model', 'x'], helpByKind }), []);
+    assert.equal(lines.length, 1, 'not asked again');
+  }
+});
+
+test('optional flags are passed when the help lists them and they are not there yet', async () => {
+  const run = async () => ({ code: 0, stdout: '  --no-server  own server', stderr: '' });
+  assert.deepEqual(await optionalArgs({ run, kind: 'agy', args: [] }), ['--no-server']);
+  assert.deepEqual(await optionalArgs({ run, kind: 'agy', args: ['--no-server'] }), []);
+  assert.deepEqual(await optionalArgs({ run: async () => { throw new Error('asked'); }, kind: 'claude', args: [] }), []);
+  assert.deepEqual(await optionalArgs({ run: null, kind: 'agy', args: [] }), []);
 });
 
 test('codex starts without --no-daemon in the Herdr app', () => {
