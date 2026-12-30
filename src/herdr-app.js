@@ -6,6 +6,7 @@
 // pane id. Failures become HerdrError with hc's error kind as code.
 import { randomBytes } from 'node:crypto';
 import { HerdrError, realSleep, sendKeys, checkSubmit, clearForPrompt, inputEmpty, modalShown } from './herdr.js';
+import { wrapperArgv } from './agent-env.js';
 import { appArgv } from './inventory/kinds.js';
 import { appStackSteps } from './layout.js';
 import { classifyScreen } from './blocked.js';
@@ -327,10 +328,11 @@ export function createHerdrApp({ run, hc = 'hc', app = 'herdr-app', newId = rand
     // (windowOpen false; when unknown it is asked here).
     // With stack (from stackLayout) and its index, the terminal is placed in
     // the stack instead of being shown by its labels.
+    // env: variables to merge something into (agent-env.js), which hc itself cannot set.
     // ownTab: the tab holds this agent only (layout tabs). A worker that
     // needs the person then says so in the tab's title, but the tab is not
     // brought forward: the leader's terminal is where the person answers.
-    async agentStart({ name, kind, cwd, space, tab, label, focus = false, timeoutMs, args = [], stack = null, index = 0, parent = null, labels: more = {}, where = null, windowOpen = null, ownTab = false }) {
+    async agentStart({ name, kind, cwd, space, tab, label, focus = false, timeoutMs, args = [], env = null, stack = null, index = 0, parent = null, labels: more = {}, where = null, windowOpen = null, ownTab = false }) {
       const shown = !stack || stack.labelled(index);
       if (where && windowOpen === null) windowOpen = await this.appRunning();
       const labels = { 'herdr.space': shown ? space : null, 'herdr.tab': shown ? tab : null, 'foreman.name': name, ...more, where: where && windowOpen === false ? where : null };
@@ -339,7 +341,7 @@ export function createHerdrApp({ run, hc = 'hc', app = 'herdr-app', newId = rand
       try {
         const r = await call('run', [
           '--bg', ...(parent ? ['--parent', parent, '--outlive-parent'] : ['--no-parent']), '--no-notify', '--name', name, ...(cwd ? ['--cwd', cwd] : []), ...labelArgs,
-          '--', ...appArgv(kind, args),
+          '--', ...(env ? wrapperArgv(env, appArgv(kind, args)) : appArgv(kind, args)),
         ]);
         pane = r.address;
       } catch (err) {

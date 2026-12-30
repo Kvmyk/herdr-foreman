@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHerdrApp } from '../src/herdr-app.js';
 import { HerdrError } from '../src/herdr.js';
+import { WRAPPER } from '../src/agent-env.js';
 import { fakeRun } from './helpers.js';
 import { OPENCODE_UPDATE_MODAL, OPENCODE_READY, AGY_AUTO_NOTICE } from './fixtures/screens.js';
 
@@ -37,6 +38,14 @@ test('agentStart adds the flags a kind needs under hc', async () => {
   await createHerdrApp({ run }).agentStart({ name: 'c1', kind: 'codex', cwd: '/wt' });
   const argv = run.calls[0].args;
   assert.deepEqual(argv.slice(argv.indexOf('--') + 1), ['codex']);
+});
+
+test('agentStart starts an agent that needs a variable through the wrapper', async () => {
+  const run = fakeRun([[/^hc run/, out({ address: 't2' })], [/^hc wait/, out({ ended: true, status: 'idle' })]]);
+  const env = { OPENCODE_CONFIG_CONTENT: { model: 'opencode/a' } };
+  await createHerdrApp({ run }).agentStart({ name: 'o1', kind: 'opencode', cwd: '/wt', args: ['--standalone'], env });
+  const argv = run.calls[0].args;
+  assert.deepEqual(argv.slice(argv.indexOf('--') + 1), [process.execPath, WRAPPER, JSON.stringify(env), 'opencode', '--standalone']);
 });
 
 test('agentStart reports a blocked agent as not ready, with its terminal', async () => {

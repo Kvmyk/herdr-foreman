@@ -205,7 +205,7 @@ export function runOps(deps) {
         // The user's choice about permission questions holds for the whole task.
         auto: auto || run.auto === true || Boolean(run.workers.find((w) => w.name === name)?.auto),
         gitDir: await createGit({ run: deps.run }).commonDir(run.repo).catch(() => null),
-        config: loadConfig(io), exists: deps.exists, now: deps.now, sleep: deps.sleep,
+        config: loadConfig(io), exists: deps.exists, now: deps.now, sleep: deps.sleep, exec: deps.run, env: deps.env,
       });
       const profiles = await workerProfiles([res.worker], effort, deps, loadConfig(io));
       const worker = { ...res.worker, ...profiles.get(name) };

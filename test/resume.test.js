@@ -273,3 +273,39 @@ test('respawn keeps the skills of the worker', async () => {
   r.workers[0].skills = ['sharp-edges'];
   assert.deepEqual((await respawn(fakeHerdr(), { run: r, spec: 'w1=codex' })).worker.skills, ['sharp-edges']);
 });
+
+const versionRun = (version) => async (cmd, args) => ({ code: 0, stdout: args[0] === '--version' ? `${version}\n` : 'opencode/a\n', stderr: '' });
+const CONFIG = 'OPENCODE_CONFIG_CONTENT';
+
+test('respawn passes the model to opencode 2.x in a new pane; its old pane could hold another one', async () => {
+  const panes = [{ pane_id: 'p2', foreground_cwd: wt('w1') }];
+  const h = fakeHerdr({ panes });
+  const res = await respawn(h, { spec: 'w1=opencode:opencode/a', exec: versionRun('opencode v2.7.0'), env: { [CONFIG]: '{"share":"disabled"}' } });
+  const [, split] = h.log.find(([k]) => k === 'split');
+  assert.deepEqual(JSON.parse(split.env[CONFIG]), { share: 'disabled', model: 'opencode/a' });
+  const [, start] = h.log.find(([k]) => k === 'start');
+  assert.equal(start.pane, 'p7');
+  assert.deepEqual(start.args, ['--standalone']);
+  assert.match(res.warnings.join('\n'), /p2 is still open/);
+  // 1.x takes the model as an argument, so the old pane does.
+  const one = fakeHerdr({ panes });
+  const kept = await respawn(one, { spec: 'w1=opencode:opencode/a', exec: versionRun('1.19.6'), env: {} });
+  assert.equal(one.log[0][0], 'start');
+  assert.deepEqual([one.log[0][1].pane, one.log[0][1].args], ['p2', ['--model', 'opencode/a']]);
+  assert.deepEqual(kept.warnings, []);
+});
+
+test('respawn without a model does not reuse a pane that gives opencode 2.x the old one', async () => {
+  const opencode = run({ workers: [{ ...run().workers[0], kind: 'opencode', model: 'opencode/a' }] });
+  const h = fakeHerdr({ panes: [{ pane_id: 'p2', foreground_cwd: wt('w1') }] });
+  await respawn(h, { run: opencode, spec: 'w1=opencode', exec: versionRun('opencode v2.7.0'), env: {} });
+  assert.equal(h.log[0][0], 'split');
+  assert.equal(h.log[0][1].env, undefined);
+});
+
+test('respawn in the Herdr app hands on what to merge, and warns about a model that is not offered', async () => {
+  const h = fakeHerdr({ kind: 'app' });
+  const res = await respawn(h, { run: run({ backend: 'app' }), spec: 'w1=opencode:opencode/gone', exec: versionRun('opencode v2.7.0'), env: {} });
+  assert.deepEqual(h.log.find(([k]) => k === 'start')[1].env, { [CONFIG]: { model: 'opencode/gone' } });
+  assert.match(res.warnings.join('\n'), /does not offer opencode\/gone/);
+});

@@ -66,6 +66,28 @@ test('paneSplit formats ratio with dot and returns pane id', async () => {
   assert.ok(run.calls[0].args.includes('--no-focus'));
 });
 
+test('a new tab or pane gets its variables; an older herdr without --env opens it without them', async () => {
+  const replies = [[/^herdr tab create/, json({ tab: { tab_id: 'w1:t3' }, root_pane: { pane_id: 'w1:p9' } })], [/^herdr pane split/, json({ pane: { pane_id: 'w1:p4' } })]];
+  const env = { A: '{"model":"x/y"}' };
+  const run = fakeRun(replies);
+  const herdr = createHerdr({ run });
+  await herdr.tabCreate({ cwd: '/r', env });
+  await herdr.paneSplit({ pane: 'w1:p1', direction: 'down', ratio: 0.5, cwd: '/wt', env });
+  for (const { args } of run.calls) assert.equal(args[args.indexOf('--env') + 1], 'A={"model":"x/y"}');
+  for (const refuse of [() => ({ code: 2, stderr: 'unknown option: --env' }), () => { throw Object.assign(new Error('argument not allowed'), { code: 'UNSAFE_ARG' }); }]) {
+    const old = fakeRun([[/ --env /, refuse], ...replies]);
+    let told = 0;
+    const options = { cwd: '/r', env, onNoEnv: () => { told++; } };
+    assert.equal((await createHerdr({ run: old }).tabCreate(options)).paneId, 'w1:p9');
+    assert.equal(await createHerdr({ run: old }).paneSplit({ ...options, pane: 'w1:p1', direction: 'down', ratio: 0.5 }), 'w1:p4');
+    assert.equal(told, 2);
+  }
+  // Any other failure is still one, and is not tried twice.
+  const full = fakeRun([[/^herdr pane split/, herdrError('pane_too_small', 'no room')]]);
+  await assert.rejects(createHerdr({ run: full }).paneSplit({ pane: 'w1:p1', direction: 'down', ratio: 0.5, cwd: '/wt', env }), { code: 'pane_too_small' });
+  assert.equal(full.calls.length, 1);
+});
+
 test('agentList returns agents', async () => {
   const herdr = createHerdr({ run: fakeRun([[/^herdr agent list/, json({ type: 'agent_list', agents: [{ name: 'lead' }] })]]) });
   assert.deepEqual(await herdr.agentList(), [{ name: 'lead' }]);

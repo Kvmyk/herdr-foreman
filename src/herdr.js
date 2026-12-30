@@ -253,6 +253,20 @@ export function createHerdr({ run, bin = 'herdr', sleep = realSleep, platform = 
     return body.result ?? body;
   }
 
+  // The call that opens a pane, with the variables of its program. An older herdr without --env
+  // opens it without them, and onNoEnv says so.
+  async function open(args, env, onNoEnv) {
+    const flags = Object.entries(env ?? {}).flatMap(([k, v]) => ['--env', `${k}=${v}`]);
+    if (!flags.length) return call(args);
+    try {
+      return await call([...args, ...flags]);
+    } catch (err) {
+      if (err.code !== 'UNSAFE_ARG' && !(err.code === 'herdr_failed' && /--env\b/.test(err.message))) throw err;
+      onNoEnv?.();
+      return call(args);
+    }
+  }
+
   const focusFlag = (focus) => (focus ? '--focus' : '--no-focus');
 
   return {
@@ -268,22 +282,22 @@ export function createHerdr({ run, bin = 'herdr', sleep = realSleep, platform = 
       return { workspaceId: r.workspace.workspace_id, tabId: r.tab.tab_id, paneId: r.root_pane.pane_id };
     },
 
-    async tabCreate({ workspaceId, cwd, label, focus = false }) {
-      const r = await call([
+    async tabCreate({ workspaceId, cwd, label, focus = false, env = null, onNoEnv = null }) {
+      const r = await open([
         'tab', 'create',
         ...(workspaceId ? ['--workspace', workspaceId] : []),
         '--cwd', cwd,
         ...(label ? ['--label', label] : []),
         focusFlag(focus),
-      ]);
+      ], env, onNoEnv);
       return { tabId: r.tab.tab_id, paneId: r.root_pane.pane_id };
     },
 
-    async paneSplit({ pane, direction, ratio, cwd }) {
-      const r = await call([
+    async paneSplit({ pane, direction, ratio, cwd, env = null, onNoEnv = null }) {
+      const r = await open([
         'pane', 'split', '--pane', pane, '--direction', direction,
         '--ratio', formatRatio(ratio), '--cwd', cwd, '--no-focus',
-      ]);
+      ], env, onNoEnv);
       return r.pane.pane_id;
     },
 
