@@ -5,7 +5,7 @@ import { createUi, isNarrow, wrap, visibleLength } from './ui.js';
 
 const TASK = 'add a rate limit to /login and check the auth code for holes';
 const INSTALL = 'herdr plugin install Kvmyk/herdr-foreman';
-const INSTALL_NPM = 'npm install -g github:Kvmyk/herdr-foreman';
+const INSTALL_NPM = 'npm install -g herdr-foreman';
 
 const WORKERS = [
   { name: 'sec1', agent: 'claude:opus', effort: 'high', part: 'auth and sessions' },
