@@ -6,6 +6,7 @@ import path from 'node:path';
 import { createBackend, callerPane } from './backend.js';
 import { loadConfig } from './config.js';
 import { inventory } from './inventory/index.js';
+import { readRemembered } from './inventory/remembered.js';
 import { accessForModel, EFFORT_LEVELS, PROBES } from './inventory/kinds.js';
 import { INSTRUCTIONS_PATH } from './start.js';
 import { resumeNotes, workerHandoff, resumeFile, buildResumePrompt, respawnWorker, RESPAWN_SPEC } from './resume.js';
@@ -44,6 +45,8 @@ async function workerProfiles(workers, effort, deps, config) {
     run: deps.run, which: deps.which, env: deps.env, readJson: deps.readJson,
     exists: deps.exists, home: deps.homedir, kinds: [...new Set(workers.map((w) => w.kind))],
     versions: false, timeoutMs: Math.min(config.startTimeoutMs, 5000),
+    // The workers already run: what the agent said before they started is good enough.
+    cached: readRemembered(deps).map(({ agent }) => agent).filter((agent) => agent.status === 'ready'),
   }).catch(() => []);
   return new Map(workers.map((worker) => {
     const { name, kind, model } = worker;
