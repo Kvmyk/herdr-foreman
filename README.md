@@ -7,6 +7,7 @@
 
 <p align="center">
   <a href="https://github.com/Kvmyk/herdr-foreman/releases"><img src="https://img.shields.io/github/v/release/Kvmyk/herdr-foreman" alt="Release"></a>
+  <a href="https://www.npmjs.com/package/herdr-foreman"><img src="https://img.shields.io/npm/v/herdr-foreman" alt="npm"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/Kvmyk/herdr-foreman" alt="License: MIT"></a>
   <a href="https://github.com/Kvmyk/herdr-foreman/actions/workflows/ci.yml"><img src="https://github.com/Kvmyk/herdr-foreman/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
@@ -33,7 +34,7 @@
 
 ### Try the demo
 
-With Node.js 20+ and Git, run `npx github:Kvmyk/herdr-foreman demo`. If you already have the `foreman` command, run `foreman demo`. This labelled terminal simulation takes about 30 seconds. It runs without Herdr or a coding agent, so there are no agent charges.
+With Node.js 20+ and Git, run `npx herdr-foreman demo`. If you already have the `foreman` command, run `foreman demo`. This labelled terminal simulation takes about 30 seconds. It runs without Herdr or a coding agent, so there are no agent charges.
 
 > [!NOTE]
 > A real run uses one agent session for the lead plus one for every worker, and the cost depends on the agents and plans you use. [Run costs](docs/faq.md#roughly-what-does-a-run-cost)
@@ -161,7 +162,14 @@ curl -fsSL https://raw.githubusercontent.com/Kvmyk/herdr-foreman/main/install.sh
 
 The scripts check Node.js, npm, and Git, then install foreman globally and run `foreman setup`. That step adds the desktop prompt and registers a shortcut when it can. It prints the actual shortcut and any setup still needed. Read [install.ps1](install.ps1) or [install.sh](install.sh), or run the install and setup commands by hand. [Manual install](docs/reference.md#advanced-install-as-a-command-or-set-up-by-hand) · [Windows and PowerShell](docs/windows.md)
 
-To update the plugin, run `herdr plugin update herdr-foreman`. If you installed with a script, run the script again.
+Or install the [npm package](https://www.npmjs.com/package/herdr-foreman) yourself, on any system with Node.js 20+ and Git:
+
+```sh
+npm install -g herdr-foreman
+foreman setup
+```
+
+To update the plugin, run `herdr plugin update herdr-foreman`. If you installed with a script, run the script again. If you installed with npm, run `npm install -g herdr-foreman@latest`.
 
 ## Herdr app (desktop)
 

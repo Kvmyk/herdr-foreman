@@ -224,8 +224,10 @@ A `.foreman.json` at the root of a repository can set `worktreeSetup` and `copyF
 As a command, for use in any terminal:
 
 ```
-npm install -g github:Kvmyk/herdr-foreman
+npm install -g herdr-foreman
 ```
+
+This installs the latest release from [npm](https://www.npmjs.com/package/herdr-foreman); run it again with `herdr-foreman@latest` to update. For the newest code from `main`, which may not be released yet, use `npm install -g github:Kvmyk/herdr-foreman`.
 
 Then run `foreman "<task>"` in any git repository: outside herdr it starts the herdr server if needed and attaches; inside herdr it opens a new tab. Run `foreman setup` (or just `foreman`) once after the npm install to add foreman to herdr and bind the shortcut. You can also clone the repository and run `npm link` in it; a clone is set up only when you run `foreman setup`. The plugin and the command run the same code. If `foreman` is not on your PATH, the leader is told to run its subcommands as `node /path/to/herdr-foreman/bin/foreman.js`.
 
