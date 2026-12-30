@@ -13,6 +13,9 @@ import { screenTail } from './wait.js';
 
 // Seconds between looks at a starting agent's screen (see waitReady).
 export const WAIT_STEP_S = 5;
+// Wait before taking a starting agent's blocked status as final (matches wait.js).
+export const BLOCKED_SETTLE_MS = 6000;
+export const BLOCKED_STEP_MS = 1000;
 // A screen read back as one line longer than this has its rows run together (see readScreen).
 const RUN_TOGETHER = 512;
 
@@ -178,14 +181,15 @@ export function createHerdrApp({ run, hc = 'hc', app = 'herdr-app', newId = rand
       const step = Math.min(left, WAIT_STEP_S);
       const w = await call('wait', ['--timeout', String(step), pane], (step + 15) * 1000);
       left -= step;
-      if (w.ended || left <= 0) return w;
+      if (w.ended || left <= 0) return { ...w, left: Math.max(0, left) };
       const t = await call('get', [pane]).catch(() => null);
       if (!t || t.reported !== false) continue;
-      const screen = screenTail(await readScreen(pane).catch(() => ''));
+      const raw = await readScreen(pane).catch(() => '');
+      const screen = screenTail(raw);
       const dialog = modalShown(screen, kind) ?? classifyScreen(kind, screen);
       if (dialog) return { ...w, dialog };
       // An empty input at two check-ins in a row: the agent is drawn and waits.
-      const empty = inputEmpty(screen, 10);
+      const empty = inputEmpty(raw);
       if (empty && emptyBefore) return { ...w, ended: true, status: 'idle' };
       emptyBefore = empty;
     }
@@ -309,9 +313,15 @@ export function createHerdrApp({ run, hc = 'hc', app = 'herdr-app', newId = rand
     // Named live terminals, in herdr's agent shape. Names are unique among
     // live hc terminals, foreman's or not, like agent names in herdr.
     async agentList() {
-      return (await terminals())
-        .filter((t) => t.name)
-        .map((t) => ({ name: t.name, pane_id: t.address, agent_status: t.status ?? 'unknown', cwd: t.cwd }));
+      const live = (await terminals()).filter((t) => t.name);
+      return Promise.all(live.map(async (t) => {
+        const state = statusState(t.status) ?? 'unknown';
+        let statusKind = typeof t.status === 'object' ? t.status?.kind ?? null : null;
+        if (state === 'blocked' && !statusKind) {
+          statusKind = (await call('get', [t.address]).catch(() => null))?.status?.kind ?? null;
+        }
+        return { name: t.name, pane_id: t.address, agent_status: state, ...(statusKind ? { status_kind: statusKind } : {}), cwd: t.cwd };
+      }));
     },
 
     // Starts the agent in a new terminal in that space and tab, then waits
@@ -351,27 +361,54 @@ export function createHerdrApp({ run, hc = 'hc', app = 'herdr-app', newId = rand
       const secs = Math.ceil((timeoutMs ?? 30000) / 1000);
       let res;
       try {
-        const w = await waitReady(pane, kind, secs);
-        if (w.dialog) res = { ok: false, pane, code: 'agent_not_ready', message: w.dialog.label };
-        else if (w.ended && ['idle', 'done'].includes(w.status)) res = { ok: true, pane };
-        else if (w.reason === 'exit') res = { ok: false, pane, code: 'agent_exited', message: `${kind} exited (code ${w.exit_code})` };
-        // An error the agent reported (a model it cannot use, a failed sign-in) is not
-        // a question: it is said in the agent's own words, and nobody is called for it.
-        else if (w.status === 'error') {
-          const msg = (await call('get', [pane]).catch(() => null))?.status?.msg;
-          res = { ok: false, pane, code: 'agent_error', message: `${kind} reported an error${msg ? `: ${msg}` : ''}` };
-        } else if (w.status === 'blocked') {
-          const asks = (await call('get', [pane]).catch(() => null))?.status?.kind;
-          // agy reports its "esc to dismiss" notice as a permission question: the screen says what it is.
-          const screen = await this.agentRead(pane).catch(() => '');
-          const notice = classifyScreen(kind, screenTail(screen), { blockedKind: asks })?.type === 'notice';
-          res = { ok: false, pane, code: 'agent_not_ready', message: notice ? `${kind} shows a notice (esc closes it)` : `${kind} is waiting for an answer${asks ? ` (${asks})` : ''}` };
-        }
-        else {
-          // A folder-trust dialog comes before the agent reports any status; say so only when one is on screen.
-          const screen = screenTail(await readScreen(pane).catch(() => ''));
-          const asks = classifyScreen(kind, screen);
-          res = { ok: false, pane, code: 'agent_not_ready', message: `${kind} did not report ready within ${secs}s${asks ? `; it ${asks.label.slice(kind.length + 1)}` : '; no question is on its screen'}` };
+        for (let left = secs; ;) {
+          const w = await waitReady(pane, kind, left);
+          left = w.left ?? 0;
+          if (w.dialog) res = { ok: false, pane, code: 'agent_not_ready', message: w.dialog.label };
+          else if (w.ended && ['idle', 'done'].includes(w.status)) res = { ok: true, pane };
+          else if (w.reason === 'exit') res = { ok: false, pane, code: 'agent_exited', message: `${kind} exited (code ${w.exit_code})` };
+          // An error the agent reported (a model it cannot use, a failed sign-in) is not
+          // a question: it is said in the agent's own words, and nobody is called for it.
+          else if (w.status === 'error') {
+            const msg = (await call('get', [pane]).catch(() => null))?.status?.msg;
+            res = { ok: false, pane, code: 'agent_error', message: `${kind} reported an error${msg ? `: ${msg}` : ''}` };
+          } else if (w.status === 'blocked') {
+            // A short blocked status (or a trust dialog watchTrust just answered) may clear
+            // right away: re-check before failing, pinning or renaming the tab.
+            let look;
+            let resume = false;
+            for (let waited = 0; ; waited += BLOCKED_STEP_MS) {
+              const t = await call('get', [pane]).catch(() => null);
+              const state = statusState(t?.status);
+              const asks = t?.status?.kind ?? null;
+              const screen = await this.agentRead(pane).catch(() => '');
+              const tail = screenTail(screen);
+              const dialog = modalShown(tail, kind) ?? classifyScreen(kind, tail, { blockedKind: state === 'blocked' ? asks : null });
+              look = { state, asks, msg: t?.status?.msg, dialog };
+              if (['idle', 'done', 'error'].includes(state)) break;
+              if (state === 'working' && left > 0) { resume = true; break; }
+              if (waited >= BLOCKED_SETTLE_MS) break;
+              await sleep(BLOCKED_STEP_MS);
+            }
+            if (resume) continue;
+            if (['idle', 'done'].includes(look.state)) {
+              if (!look.dialog) res = { ok: true, pane };
+              else res = { ok: false, pane, code: 'agent_not_ready', message: look.dialog.type === 'notice' ? `${kind} shows a notice (esc closes it)` : look.dialog.label };
+            } else if (look.state === 'error') {
+              res = { ok: false, pane, code: 'agent_error', message: `${kind} reported an error${look.msg ? `: ${look.msg}` : ''}` };
+            } else {
+              // agy reports its "esc to dismiss" notice as a permission question: the screen says what it is.
+              const notice = look.dialog?.type === 'notice';
+              res = { ok: false, pane, code: 'agent_not_ready', message: notice ? `${kind} shows a notice (esc closes it)` : `${kind} is waiting for an answer${look.asks ? ` (${look.asks})` : ''}` };
+            }
+          }
+          else {
+            // A folder-trust dialog comes before the agent reports any status; say so only when one is on screen.
+            const screen = screenTail(await readScreen(pane).catch(() => ''));
+            const asks = classifyScreen(kind, screen);
+            res = { ok: false, pane, code: 'agent_not_ready', message: `${kind} did not report ready within ${secs}s${asks ? `; it ${asks.label.slice(kind.length + 1)}` : '; no question is on its screen'}` };
+          }
+          break;
         }
       } catch (err) {
         res = { ok: false, pane, code: err.code, message: err.message };

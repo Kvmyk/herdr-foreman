@@ -273,3 +273,28 @@ test('respawn keeps the skills of the worker', async () => {
   r.workers[0].skills = ['sharp-edges'];
   assert.deepEqual((await respawn(fakeHerdr(), { run: r, spec: 'w1=codex' })).worker.skills, ['sharp-edges']);
 });
+
+test('respawn recovers when a blocked start cleared to idle with no dialog, and skips agent_error', async () => {
+  const { AGY_READY } = await import('./fixtures/screens.js');
+  const h = fakeHerdr({ ready: false });
+  const told = [];
+  let started = false;
+  let lists = 0;
+  h.agentStart = async () => { started = true; return { ok: false, code: 'agent_not_ready', message: 'blocked' }; };
+  h.agentRead = async () => AGY_READY;
+  h.answered = async (t) => { told.push(t); };
+  h.agentList = async () => (!started ? [] : (++lists >= 2 ? [{ name: 'w1', agent_status: 'idle' }] : [{ name: 'w1', agent_status: 'blocked' }]));
+  const ok = await respawn(h, { spec: 'w1=agy', sleep: async () => {} });
+  assert.equal(ok.status, 'ready');
+  assert.equal(ok.error, null);
+  assert.deepEqual(told, ['p7']);
+
+  const hErr = fakeHerdr({ ready: false });
+  let started2 = false;
+  hErr.agentStart = async () => { started2 = true; return { ok: false, code: 'agent_error', message: 'bad model' }; };
+  hErr.agentRead = async () => AGY_READY;
+  hErr.agentList = async () => (started2 ? [{ name: 'w1', agent_status: 'idle' }] : []);
+  const bad = await respawn(hErr, { spec: 'w1=agy', sleep: async () => {} });
+  assert.equal(bad.status, 'not_ready');
+  assert.match(bad.error, /agent_error/);
+});

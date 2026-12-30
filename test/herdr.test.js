@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHerdr, HerdrError, promptStuck, submitIfStuck, checkSubmit, clearForPrompt, STABLE_MS } from '../src/herdr.js';
-import { OPENCODE_UPDATE_MODAL, OPENCODE_READY, AGY_AUTO_NOTICE } from './fixtures/screens.js';
+import { createHerdr, HerdrError, promptStuck, submitIfStuck, checkSubmit, clearForPrompt, inputEmpty, busyShown, STABLE_MS } from '../src/herdr.js';
+import { OPENCODE_UPDATE_MODAL, OPENCODE_READY, OPENCODE_READY_NARROW, OPENCODE_WORKING_NARROW, AGY_AUTO_NOTICE, AGY_READY } from './fixtures/screens.js';
 import { submitStrategy } from '../src/inventory/kinds.js';
 import { fakeRun, json, herdrError } from './helpers.js';
 
@@ -344,4 +344,42 @@ test('clearForPrompt closes a notice first, and holds a prompt back from a modal
   assert.equal(await clearForPrompt({ read: async () => OPENCODE_READY, keys, sleep: async () => {}, kind: 'opencode' }), null);
   assert.equal(await clearForPrompt({ read: async () => { throw new Error('gone'); }, keys, sleep: async () => {} }), null);
   assert.deepEqual(pressed, ['esc']);
+});
+
+test('inputEmpty recognizes agy 1.6.6 placeholder and narrow opencode input box, ignoring stale lines above', () => {
+  assert.equal(inputEmpty(AGY_READY), true);
+  assert.equal(inputEmpty(OPENCODE_READY_NARROW), true);
+  assert.equal(inputEmpty(OPENCODE_READY), true);
+  assert.equal(inputEmpty(OPENCODE_WORKING_NARROW), false);
+  // Stale bare prompt or placeholder above a filled opencode box must never count as empty.
+  const filled = OPENCODE_READY_NARROW
+    .replace('Ask anything… "Fix broken', 'fix the login bug')
+    .replace('tests"', 'right now');
+  assert.equal(inputEmpty(`> \nAsk anything... "old"\n${filled}`), false);
+});
+
+test('checkSubmit sees agy 1.6.6 empty placeholder as sent or lost', async () => {
+  let presses = 0;
+  const press = async () => { presses++; };
+  const msg = 'Reply only DONE when finished.';
+  assert.deepEqual(await checkSubmit({ read: screens(AGY_READY), press, sleep: async () => {}, text: msg, kind: 'agy', platform: 'win32' }), { submitted: false, reason: 'lost' });
+  const typed = AGY_READY.replace('Auto mode: edits & safe commands...', msg);
+  assert.deepEqual(await checkSubmit({ read: screens(typed, typed, AGY_READY), press, sleep: async () => {}, text: msg, kind: 'agy', platform: 'win32' }), { submitted: true });
+  assert.equal(presses, 1);
+});
+
+test('checkSubmit sees narrow opencode empty box as lost/sent and wrapped esc interrupt as working', async () => {
+  let presses = 0;
+  const press = async () => { presses++; };
+  assert.deepEqual(await checkSubmit({ read: screens(OPENCODE_READY_NARROW), press, sleep: async () => {}, text: BRIEF, kind: 'opencode', platform: 'win32' }), { submitted: false, reason: 'lost' });
+  const typed = OPENCODE_READY_NARROW.replace('Ask anything… "Fix broken', 'Reply only DONE').replace('tests"', 'when finished.');
+  assert.deepEqual(await checkSubmit({ read: screens(typed, typed, OPENCODE_READY_NARROW), press, sleep: async () => {}, text: 'Reply only DONE when finished.', kind: 'opencode', platform: 'win32' }), { submitted: true });
+  assert.equal(presses, 1);
+  // Working narrow pane: column-wrapped "esc / inter / rupt" means already submitted, zero presses.
+  presses = 0;
+  assert.deepEqual(await checkSubmit({ read: screens(OPENCODE_WORKING_NARROW), press, sleep: async () => {}, text: BRIEF, kind: 'opencode', platform: 'win32' }), { submitted: true });
+  assert.equal(presses, 0);
+  // Stale "esc interrupt" above the opencode box must not count as busy.
+  assert.equal(busyShown(`old output: esc interrupt\n${OPENCODE_READY_NARROW}`), false);
+  assert.equal(busyShown(OPENCODE_WORKING_NARROW), true);
 });
