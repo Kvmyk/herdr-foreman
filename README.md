@@ -160,7 +160,7 @@ macOS and Linux:
 curl -fsSL https://raw.githubusercontent.com/Kvmyk/herdr-foreman/main/install.sh | sh
 ```
 
-The scripts check Node.js, npm, and Git, then install foreman globally and run `foreman setup`. That step adds the desktop prompt and registers a shortcut when it can. It prints the actual shortcut and any setup still needed. Read [install.ps1](install.ps1) or [install.sh](install.sh), or run the install and setup commands by hand. [Manual install](docs/reference.md#advanced-install-as-a-command-or-set-up-by-hand) · [Windows and PowerShell](docs/windows.md)
+The scripts check Node.js, npm, and Git, then install the latest foreman release from npm globally and run `foreman setup`. That step adds the desktop prompt and registers a shortcut when it can. It prints the actual shortcut and any setup still needed. Read [install.ps1](install.ps1) or [install.sh](install.sh), or run the install and setup commands by hand. [Manual install](docs/reference.md#advanced-install-as-a-command-or-set-up-by-hand) · [Windows and PowerShell](docs/windows.md)
 
 Or install the [npm package](https://www.npmjs.com/package/herdr-foreman) yourself, on any system with Node.js 20+ and Git:
 

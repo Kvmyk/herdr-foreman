@@ -6,6 +6,10 @@ Convention: each release section starts with a highlight of 1-2 lines saying wha
 
 ## [Unreleased]
 
+### Changed
+
+- The install scripts install the latest release from npm instead of the code in `main`. Set `FOREMAN_PACKAGE` to `github:Kvmyk/herdr-foreman` to get the newest code.
+
 ## [0.20.1] - 2026-12-30
 
 foreman is on npm: install it with `npm install -g herdr-foreman`, or try the demo with `npx herdr-foreman demo`.

@@ -87,11 +87,12 @@ test('@mentions: paths and quoted paths, not emails', () => {
   assert.deepEqual(parseMentions('see @src/a.js, @"my notes.md" and mail me@site.com. Also @docs/.'), ['src/a.js', 'my notes.md', 'docs/']);
 });
 
-test('the one-command installers install from GitHub, then run the full setup from the global package', () => {
+test('the one-command installers install the release from npm, then run the full setup from the global package', () => {
   const ps = readFileSync(new URL('../install.ps1', import.meta.url), 'utf8');
   const sh = readFileSync(new URL('../install.sh', import.meta.url), 'utf8');
   for (const s of [ps, sh]) {
-    assert.match(s, /github:Kvmyk\/herdr-foreman/);
+    // the released package from npm, not whatever main holds
+    assert.match(s, /(?::-|else \{ ')herdr-foreman@latest/);
     assert.match(s, /FOREMAN_PACKAGE/);
     assert.match(s, /root -g/);
     assert.match(s, /herdr-foreman[\\/]bin[\\/]foreman\.js['"]?\)? setup\b/);

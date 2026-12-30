@@ -3,10 +3,11 @@
 # Checks Node.js, npm and git, installs the foreman command, then runs
 # "foreman setup": the Herdr desktop app gets its task prompt and Ctrl+Shift+Y,
 # herdr its shortcut, and you read what is left to do.
-# FOREMAN_PACKAGE picks what npm installs (default: github:Kvmyk/herdr-foreman).
+# FOREMAN_PACKAGE picks what npm installs (default: herdr-foreman@latest, the
+# latest release on npm; github:Kvmyk/herdr-foreman is the code in main).
 # Everything runs in a script block, so "return" stops it without closing the window.
 & {
-  $package = if ($env:FOREMAN_PACKAGE) { $env:FOREMAN_PACKAGE } else { 'github:Kvmyk/herdr-foreman' }
+  $package = if ($env:FOREMAN_PACKAGE) { $env:FOREMAN_PACKAGE } else { 'herdr-foreman@latest' }
   function Say($text) { Write-Host "foreman: $text" }
 
   if (-not (Get-Command node.exe -ErrorAction SilentlyContinue)) {
