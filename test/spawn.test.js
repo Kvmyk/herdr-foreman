@@ -851,3 +851,82 @@ test('a bad --skills creates nothing', async () => {
   await assert.rejects(call(f, { specs: ['w1=claude'], includeUncommitted: true, skills: 'w2=a' }), /not a worker/);
   assert.equal(f.log.length, 0);
 });
+
+test('spawn recovers when a blocked start cleared to idle with no dialog (and clears pins)', async () => {
+  const { AGY_READY } = await import('./fixtures/screens.js');
+  const f = fakes();
+  const told = [];
+  let started = false;
+  let lists = 0;
+  f.herdr.agentStart = async () => { started = true; return { ok: false, pane: 't9', code: 'agent_not_ready', message: 'agy is waiting for an answer (permission)' }; };
+  f.herdr.agentRead = async () => AGY_READY;
+  f.herdr.answered = async (t) => { told.push(t); };
+  f.herdr.agentList = async () => (!started ? [] : (++lists >= 2 ? [{ name: 'v3', agent_status: 'idle' }] : [{ name: 'v3', agent_status: 'blocked' }]));
+  const { workers, warnings } = await call(f, { specs: ['v3=agy'], sleep: async () => {} });
+  assert.equal(workers[0].status, 'ready');
+  assert.equal(workers[0].error, null);
+  assert.deepEqual(told, ['t9']);
+  assert.deepEqual(warnings, []);
+});
+
+test('spawn recovers after watchTrust answered and the dialog is already gone', async () => {
+  const { AGY_READY } = await import('./fixtures/screens.js');
+  const f = fakes();
+  const told = [];
+  let started = false;
+  let answered = false;
+  f.herdr.agentRead = async () => (answered ? AGY_READY : 'Do you trust this folder?\n > Yes, I trust this folder\n   No, exit');
+  f.herdr.agentKeys = async () => { answered = true; };
+  f.herdr.agentStart = async () => {
+    for (let i = 0; i < 50 && !answered; i++) await new Promise((r) => setImmediate(r));
+    started = true;
+    return { ok: false, pane: 't9', code: 'agent_not_ready', message: 'agy is waiting for an answer (permission)' };
+  };
+  f.herdr.answered = async (t) => { told.push(t); };
+  f.herdr.agentList = async () => (started ? [{ name: 'v3', agent_status: 'idle' }] : []);
+  const { workers } = await call(f, { specs: ['v3=agy'], sleep: async () => {} });
+  assert.equal(workers[0].status, 'ready');
+  assert.deepEqual(told, ['t9']);
+});
+
+test('spawn never treats an idle agent with a real dialog as ready, and skips recovery on agent_error', async () => {
+  const f = fakes();
+  let started1 = false;
+  f.herdr.agentStart = async () => { started1 = true; return { ok: false, pane: 't9', code: 'agent_not_ready', message: 'agy is waiting for an answer (permission)' }; };
+  f.herdr.agentRead = async () => 'Allow running rm -rf?\n ❯ 1. Yes\n   2. No';
+  f.herdr.agentList = async () => (started1 ? [{ name: 'v3', agent_status: 'idle' }] : []);
+  const r1 = await call(f, { specs: ['v3=agy'], sleep: async () => {} });
+  assert.equal(r1.workers[0].status, 'not_ready');
+  assert.match(r1.workers[0].error, /asks for permission/);
+
+  const f2 = fakes();
+  let started2 = false;
+  f2.herdr.agentStart = async () => { started2 = true; return { ok: false, pane: 't9', code: 'agent_error', message: 'agy reported an error: bad model' }; };
+  f2.herdr.agentRead = async () => 'some screen';
+  f2.herdr.agentList = async () => (started2 ? [{ name: 'v3', agent_status: 'idle' }] : []);
+  const r2 = await call(f2, { specs: ['v3=agy'], sleep: async () => {} });
+  assert.equal(r2.workers[0].status, 'not_ready');
+  assert.match(r2.workers[0].error, /agent_error/);
+});
+
+test('spawn passes --no-server to agy workers on both backends only when agy --help lists it', async () => {
+  const helpCalls = [];
+  const runWith = async (cmd, args) => {
+    helpCalls.push([cmd, args]);
+    return { code: 0, stdout: '  --model\n  --no-server  Run with an embedded language server\n', stderr: '' };
+  };
+  for (const useApp of [false, true]) {
+    helpCalls.length = 0;
+    const f = useApp ? appHerdr(fakes()) : fakes();
+    await call(f, { specs: ['a1=agy', 'a2=agy:gemini-helium-high'], ...(useApp ? { pane: 't3' } : {}), run: runWith });
+    const starts = f.log.filter(([k]) => k === 'start').map(([, o]) => o);
+    assert.ok(starts[0].args.includes('--no-server'), `app=${useApp} a1`);
+    assert.ok(starts[1].args.includes('--no-server'), `app=${useApp} a2`);
+    assert.equal(helpCalls.filter(([c]) => c === 'agy').length, 1, `app=${useApp} calls agy --help once`);
+  }
+  const fOld = fakes();
+  const runOld = async () => ({ code: 0, stdout: '  --model\n', stderr: '' });
+  const { warnings } = await call(fOld, { specs: ['a1=agy'], run: runOld });
+  assert.ok(!fOld.log.find(([k]) => k === 'start')[1].args.includes('--no-server'));
+  assert.deepEqual(warnings, []);
+});

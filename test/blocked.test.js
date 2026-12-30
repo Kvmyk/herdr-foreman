@@ -115,3 +115,13 @@ test('opencode that updated itself must be restarted: no keys, closing its modal
   assert.match(describeBlocked({ kind: 'opencode', screen: OPENCODE_UPDATE_MODAL, task: 't', name: 'w1' }), /must be restarted; close it and run foreman spawn again$/);
   assert.equal(classifyScreen('opencode', OPENCODE_READY), null);
 });
+
+test('opencode /update hint is not a question and does not hide a permission prompt', async () => {
+  const { OPENCODE_READY_NARROW, AGY_READY } = await import('./fixtures/screens.js');
+  assert.equal(classifyScreen('opencode', OPENCODE_READY_NARROW), null);
+  assert.equal(classifyScreen('agy', AGY_READY), null);
+  const asks = '  /update to upgrade to OpenCode 2.0\n\nAllow running npm test?\n ❯ 1. Yes\n   2. No';
+  assert.equal(classifyScreen('opencode', asks).type, 'permission');
+  // Unshaped screen with the /update hint must not classify as update either.
+  assert.equal(classifyScreen('opencode', '  /update to upgrade to OpenCode 2.0\n  1. Item one\n  2. Item two'), null);
+});
