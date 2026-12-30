@@ -26,8 +26,8 @@ Every turn you take re-sends your whole conversation, so the number of turns is 
 
 Run `foreman brief --json`. It contains:
 
-- `agents`: agents that work right now, with `models` (`access`: subscription, api, local, free; `family`) and `defaultModel`. `note` flags problems such as a default that is no longer available.
-- `unavailable`: agents left out, with `reason`. Tell the user why in one sentence.
+- `agents`: agents that work right now, with `models` (`access`: subscription, api, local, free; `family`) and `defaultModel`. `note` flags problems such as a default that is no longer available. `stale: true`: the agent was too slow to answer this time, so this is what it said at `checkedAt`; plan with it as usual.
+- `unavailable`: agents left out, with `reason`. Tell the user why in one sentence. `code: "timeout"` means not checked, not broken: run `foreman brief --json --refresh` once (it waits up to 45 seconds for each agent, all at the same time). If the agent still times out, tell the user that it did not answer in time but can be started anyway, with its default model (`<name>=<kind>`), and let them choose.
 - `harnesses` and `families`: strengths, `release` (newest version of the program) and dated facts. A family's `tendencies` are dated benchmark facts (score, rank, harness, date); `latest` is its newest model. `stale: true`: its newest fact is older than 90 days. `unproven: true`: no facts at all, so give it a smaller part.
 - `rules`, `categories`, `modelFacts` (context size, price per million tokens), `stats` (the user's own results; `trusted` from 5 results) and `maxWorkers`.
 - `skills` (missing when the user turned it off): the `stacks` found in this project and `candidates` from foreman's catalog, with the `categories` they are for, whether they are `installed`, whether a newer version waits for the user's OK (`update`), and what each `requires`. Its `stats`, when present, compare parts done with a skill and `withoutSkill` in the same category: a hint, not proof.

@@ -543,11 +543,16 @@ test('a recorded start failure has the error on the screen and the agent version
   const p = { ...paths, home: path.resolve('/s'), startFailures: path.resolve('/s/start-failures.json') };
   f.herdr.agentStart = async () => ({ ok: false, code: 'agent_exited', message: 'codex exited (code 1)' });
   f.herdr.agentRead = async () => 'starting\nError: unknown configuration field `x`\n';
-  const run = async (cmd, args) => ({ code: 0, stdout: args[0] === '--version' ? 'codex-cli 0.180.0\n' : '', stderr: '' });
+  const limits = [];
+  const run = async (cmd, args, options) => {
+    if (args[0] === '--version') limits.push(options.timeoutMs);
+    return { code: 0, stdout: args[0] === '--version' ? 'codex-cli 0.180.0\n' : '', stderr: '' };
+  };
   await call(f, { paths: p, specs: ['w1=codex'], run });
   const { codex } = JSON.parse(f.files[p.startFailures]);
   assert.equal(codex.message, 'agent_exited: codex exited (code 1): Error: unknown configuration field `x`');
   assert.equal(codex.version, 'codex-cli 0.180.0');
+  assert.deepEqual(limits, [10000]);
 });
 
 test('start flags are checked against the agent help even without --auto', async () => {

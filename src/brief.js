@@ -79,6 +79,9 @@ export function briefSkills({ stacks, candidates, stats = {} }) {
   return build();
 }
 
+// A remembered result, used because the live check timed out.
+const staleness = (a) => (a.stale ? { stale: true, checkedAt: a.checkedAt } : {});
+
 // now: when given, old knowledge adds a warning.
 export function buildBrief({ agents, knowledge, knowledgeSource = null, modelsDev, stats, config, warnings = [], repoDirty = null, limit = 25, startFailures = {}, skills = null, recipes = [], now = null }) {
   const families = new Set();
@@ -88,7 +91,7 @@ export function buildBrief({ agents, knowledge, knowledgeSource = null, modelsDe
 
   for (const a of agents) {
     if (a.status !== 'ready') {
-      unavailable.push({ kind: a.kind, status: a.status, reason: a.reason });
+      unavailable.push({ kind: a.kind, status: a.status, ...(a.code ? { code: a.code } : {}), reason: a.reason, ...staleness(a) });
       continue;
     }
     // A kind whose program exited at its last start is not offered to the leader.
@@ -110,6 +113,7 @@ export function buildBrief({ agents, knowledge, knowledgeSource = null, modelsDe
       kind: a.kind,
       defaultModel: a.defaultModel,
       note: a.reason,
+      ...staleness(a),
       models,
       modelsOmitted: s.modelsOmitted || null,
     }));

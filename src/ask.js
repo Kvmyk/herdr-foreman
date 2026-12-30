@@ -9,16 +9,13 @@ import path from 'node:path';
 import { createSteps, header, hints, marker, settingsLine, skillLines, summary } from './ask-view.js';
 import { completeSkill, listSkills, parseSkillRefs } from './skills.js';
 import { loadConfig } from './config.js';
-import { inventory, saveAgents } from './inventory/index.js';
+import { checkAgents } from './inventory/remembered.js';
 import { applySetting, initialSettings, isSettingCommand, leaderKinds, settingsArgs } from './start-settings.js';
 
 // The agents that can lead. The list is kept for the desktop prompt too;
 // versions are not needed here.
 export async function listLeaders(deps, config) {
-  const agents = await inventory({
-    run: deps.run, which: deps.which, env: deps.env, readJson: deps.readJson, exists: deps.exists, home: deps.homedir, exclude: config.excludeKinds, versions: false,
-  });
-  return leaderKinds(saveAgents({ writeFile: deps.writeFile, file: deps.paths.agentsCache }, agents), config.leader);
+  return leaderKinds(await checkAgents(deps, { exclude: config.excludeKinds, versions: false }), config.leader);
 }
 
 function gitLines(spawnSync, cwd, args) {
