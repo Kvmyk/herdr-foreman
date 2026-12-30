@@ -8,10 +8,11 @@
 // layout "grid") the app lays them out. Workers are started as the leader's
 // children, so every Herdr client lists them under it.
 import path from 'node:path';
-import { HERDR_KINDS, EFFORT_LEVELS, autoArgsOf, trustArgsOf, startForm } from './inventory/kinds.js';
+import { HERDR_KINDS, PROBES, EFFORT_LEVELS, autoArgsOf, trustArgsOf, startForm } from './inventory/kinds.js';
 import { planPanes, chooseLayout, MAX_BESIDE_LEADER } from './layout.js';
-import { checkStartFlags, flagsOf } from './startflags.js';
+import { checkStartFlags, flagsOf, helpTextOf } from './startflags.js';
 import { startVersions, missingModels, workerVariables, noModelWarning } from './startform.js';
+import { modalShown } from './herdr.js';
 import { classifyScreen, describeBlocked } from './blocked.js';
 import { recordStartResults, screenError } from './startfail.js';
 import { agentVersion } from './inventory/index.js';
@@ -220,18 +221,34 @@ async function answerTrust({ herdr, w, keys, sleep, pressed = false }) {
 // Returns { answered: the dialog type or null, screen, hint-able classification c }.
 export async function answerStartDialogs({ herdr, w, auto = false, sleep = null, pressed = false }) {
   let screen = await readTail(herdr, [w.name, w.paneId]);
-  let c = classifyScreen(w.kind, screen);
+  const dialogOf = (s) => modalShown(s, w.kind) ?? classifyScreen(w.kind, s);
+  let c = dialogOf(screen);
+  if (!c) {
+    const statusOf = async () => (await herdr.agentList().catch(() => [])).find((a) => a.name === w.name)?.agent_status ?? null;
+    let status = await statusOf();
+    const waitMs = pressed ? 30000 : (status === 'blocked' ? 6000 : 0);
+    for (let waited = 0; sleep && !c && !['idle', 'done'].includes(status) && waited < waitMs; waited += 1000) {
+      await sleep(1000);
+      screen = await readTail(herdr, [w.name, w.paneId]);
+      c = dialogOf(screen);
+      if (!c) status = await statusOf();
+    }
+    if (!c && ['idle', 'done'].includes(status)) {
+      await Promise.resolve().then(() => herdr.answered?.(w.paneId ?? w.name)).catch(() => {});
+      return { answered: null, ready: true, screen, c: null };
+    }
+  }
   const tries = auto ? AUTO_DIALOG_TRIES : 1;
   for (let n = 0; n < tries && sleep && c && (c.safeToAnswer || (auto && c.keys && AUTO_DIALOGS.includes(c.type))); n++) {
     if (await answerTrust({ herdr, w, keys: c.keys, sleep, pressed: n === 0 && pressed })) {
       await Promise.resolve().then(() => herdr.answered?.(w.paneId ?? w.name)).catch(() => {});
-      return { answered: c.type, screen, c };
+      return { answered: c.type, ready: true, screen, c };
     }
     // Still blocked: look again, the answer may have brought up the next dialog.
     screen = await readTail(herdr, [w.name, w.paneId]);
-    c = classifyScreen(w.kind, screen);
+    c = dialogOf(screen);
   }
-  return { answered: null, screen, c };
+  return { answered: null, ready: false, screen, c };
 }
 
 export const dialogWarning = (w, type) => `${w.name}: answered the ${type === 'trust' ? 'folder-trust' : type} dialog of ${w.kind} for its worktree`;
@@ -408,7 +425,17 @@ export async function spawnWorkers({
       return start.args;
     });
     // Each kind's start flags are checked once against its own --help.
-    if (run) warnings.push(...await checkStartFlags({ run, byKind: argsOf }));
+    if (run) {
+      const helpByKind = new Map();
+      warnings.push(...await checkStartFlags({ run, byKind: argsOf, helpByKind }));
+      for (const [i, w] of workers.entries()) {
+        const opt = PROBES[w.kind]?.optionalWorkerArgs;
+        if (!opt?.length) continue;
+        if (!helpByKind.has(w.kind)) helpByKind.set(w.kind, await helpTextOf(run, w.kind));
+        const text = helpByKind.get(w.kind);
+        for (const f of opt) if (text?.includes(f) && !startArgs[i].includes(f)) startArgs[i].push(f);
+      }
+    }
     if (backend === 'app') {
       const places = await appPlace({ herdr, pane, newTab, task, workers, layout });
       workers.forEach((w, i) => { w.place = places[i]; w.paneId = null; });
@@ -475,18 +502,20 @@ export async function spawnWorkers({
     if (res.rejected) continue;
     const first = await readTail(herdr, [w.name, w.paneId]);
     if (first) w.screen = first;
-    const { answered, screen } = await answerStartDialogs({ herdr, w, auto, sleep, pressed: answeredEarly.has(w.name) });
-    if (answered) {
-      w.status = 'ready';
-      w.error = null;
-      warnings.push(dialogWarning(w, answered));
-      continue;
+    if (!w.exited && res.code !== 'agent_error') {
+      const { answered, ready, screen } = await answerStartDialogs({ herdr, w, auto, sleep, pressed: answeredEarly.has(w.name) });
+      if (answered || ready) {
+        w.status = 'ready';
+        w.error = null;
+        if (answered) warnings.push(dialogWarning(w, answered));
+        continue;
+      }
+      if (screen) w.screen = screen;
     }
-    if (screen) w.screen = screen;
-    const hint = describeBlocked({ kind: w.kind, screen, task, name: w.name, foremanCmd });
+    const hint = describeBlocked({ kind: w.kind, screen: w.screen, task, name: w.name, foremanCmd });
     if (hint) w.error += `; ${hint}`;
-    if (screen) w.error += `
-${screen}`;
+    if (w.screen) w.error += `
+${w.screen}`;
   }
   try {
     const failed = await Promise.all(workers.filter((w) => w.exited).map(async (w) => ({

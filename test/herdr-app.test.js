@@ -4,7 +4,7 @@ import { createHerdrApp } from '../src/herdr-app.js';
 import { HerdrError } from '../src/herdr.js';
 import { WRAPPER } from '../src/agent-env.js';
 import { fakeRun } from './helpers.js';
-import { OPENCODE_UPDATE_MODAL, OPENCODE_READY, AGY_AUTO_NOTICE } from './fixtures/screens.js';
+import { OPENCODE_UPDATE_MODAL, OPENCODE_READY, OPENCODE_READY_NARROW, AGY_AUTO_NOTICE, AGY_READY } from './fixtures/screens.js';
 
 const out = (body) => ({ stdout: JSON.stringify(body) });
 const hcError = (kind, message, code = 3) => ({ code, stderr: JSON.stringify({ error: { kind, message, hint: '' } }) });
@@ -50,7 +50,7 @@ test('agentStart starts an agent that needs a variable through the wrapper', asy
 
 test('agentStart reports a blocked agent as not ready, with its terminal', async () => {
   const run = fakeRun([[/^hc run/, out({ address: 't3' })], [/^hc wait/, out({ ended: true, reason: 'status', status: 'blocked' })]]);
-  const res = await createHerdrApp({ run }).agentStart({ name: 'w1', kind: 'claude', cwd: '/wt' });
+  const res = await createHerdrApp({ run, sleep: async () => {} }).agentStart({ name: 'w1', kind: 'claude', cwd: '/wt' });
   assert.deepEqual(res, { ok: false, pane: 't3', code: 'agent_not_ready', message: 'claude is waiting for an answer' });
 });
 
@@ -146,7 +146,7 @@ test('agentStart names a worker that needs the person in its tab and brings the 
     [/^hc wait/, out({ ended: true, reason: 'status', status: 'blocked' })],
     [/^herdr-app do/, { code: 0 }],
   ]);
-  await createHerdrApp({ run }).agentStart({ name: 'w2', kind: 'agy', cwd: '/wt', tab: 'tb1', label: 'foreman:x' });
+  await createHerdrApp({ run, sleep: async () => {} }).agentStart({ name: 'w2', kind: 'agy', cwd: '/wt', tab: 'tb1', label: 'foreman:x' });
   const dos = run.calls.filter((c) => c.cmd === 'herdr-app').map((c) => c.args.slice(1));
   assert.deepEqual(dos, [
     ['tab.rename', JSON.stringify({ id: 'tb1', name: '⚠ w2 needs you · foreman:x' })],
@@ -160,7 +160,7 @@ test('agentStart keeps the warning in the tab when a later worker of that tab is
     [/^hc wait/, () => out({ ended: true, reason: 'status', status: run.calls.filter((c) => c.args[0] === 'wait').length === 1 ? 'blocked' : 'idle' })],
     [/^herdr-app do/, { code: 0 }],
   ]);
-  const herdr = createHerdrApp({ run });
+  const herdr = createHerdrApp({ run, sleep: async () => {} });
   await herdr.agentStart({ name: 'w1', kind: 'agy', tab: 'tb1', label: 'foreman:x' });
   const before = run.calls.length;
   const ok = await herdr.agentStart({ name: 'w2', kind: 'claude', tab: 'tb1', label: 'foreman:x', focus: true });
@@ -221,7 +221,7 @@ test('agentStart says what a blocked agent asks when hc knows', async () => {
     [/^hc wait/, out({ ended: true, reason: 'status', status: 'blocked' })],
     [/^hc get/, out({ address: 't3', status: { app: 'claude', state: 'blocked', kind: 'permission' } })],
   ]);
-  const res = await createHerdrApp({ run }).agentStart({ name: 'w1', kind: 'claude', cwd: '/wt' });
+  const res = await createHerdrApp({ run, sleep: async () => {} }).agentStart({ name: 'w1', kind: 'claude', cwd: '/wt' });
   assert.deepEqual(res, { ok: false, pane: 't3', code: 'agent_not_ready', message: 'claude is waiting for an answer (permission)' });
 });
 
@@ -399,7 +399,7 @@ const doCalls = (run) => run.calls.filter((c) => c.cmd === 'herdr-app' && c.args
 
 test('a worker that needs the person is pinned for every Herdr client', async () => {
   const run = blocked();
-  await createHerdrApp({ run }).agentStart({ name: 'w2', kind: 'agy', cwd: '/wt', tab: 'tb1', label: 'foreman:x' });
+  await createHerdrApp({ run, sleep: async () => {} }).agentStart({ name: 'w2', kind: 'agy', cwd: '/wt', tab: 'tb1', label: 'foreman:x' });
   assert.deepEqual(labelCalls(run), [['t3', 'herdr.pinned=1', 'foreman.pinned=1']]);
   // In a shared tab the tab is still brought forward.
   assert.deepEqual(doCalls(run).map(([cmd]) => cmd), ['tab.rename', 'tab.select']);
@@ -418,7 +418,7 @@ test('a worker that stopped is named in its tab but not pinned', async () => {
 
 test('in a tab of its own a worker that needs the person renames the tab but does not bring it forward', async () => {
   const run = blocked();
-  await createHerdrApp({ run }).agentStart({ name: 'w2', kind: 'agy', cwd: '/wt', space: 'sp1', tab: 'tb7', label: 'w2 · fix-login', ownTab: true });
+  await createHerdrApp({ run, sleep: async () => {} }).agentStart({ name: 'w2', kind: 'agy', cwd: '/wt', space: 'sp1', tab: 'tb7', label: 'w2 · fix-login', ownTab: true });
   assert.deepEqual(doCalls(run), [['tab.rename', { id: 'tb7', name: '⚠ w2 needs you · fix-login' }]]);
   // The pin remembers the title to put back.
   assert.deepEqual(labelCalls(run), [['t3', 'herdr.pinned=1', 'foreman.pinned=w2 · fix-login']]);
@@ -566,7 +566,7 @@ test('agentStart: agy\'s auto-mode notice reported as a permission is said to be
     [/^hc read/, { stdout: AGY_AUTO_NOTICE }],
     [/^hc label/, out({})],
   ]);
-  const res = await createHerdrApp({ run }).agentStart({ name: 'v3', kind: 'agy', cwd: '/wt' });
+  const res = await createHerdrApp({ run, sleep: async () => {} }).agentStart({ name: 'v3', kind: 'agy', cwd: '/wt' });
   assert.deepEqual(res, { ok: false, pane: 't7f', code: 'agent_not_ready', message: 'agy shows a notice (esc closes it)' });
 });
 
@@ -631,4 +631,91 @@ test('agentStart that ran out of time names a trust dialog only when one is on s
   assert.equal(trust.message, 'claude did not report ready within 5s; it asks to trust this folder');
   const none = await createHerdrApp({ run: mk('loading...') }).agentStart({ name: 'w1', kind: 'claude', cwd: '/wt', timeoutMs: 5000 });
   assert.equal(none.message, 'claude did not report ready within 5s; no question is on its screen');
+});
+
+test('agentStart re-checks a transient blocked status and returns ready without pinning when idle with no dialog', async () => {
+  // Already cleared by the time hc get runs (e.g. agy 1.6.6 brief blocked/permission or watchTrust already answered).
+  const cleared = fakeRun([
+    [/^hc run/, out({ address: 't9a' })],
+    [/^hc wait/, out({ ended: true, reason: 'status', status: 'blocked' })],
+    [/^hc get/, out({ address: 't9a', status: { app: 'antigravity', state: 'idle' } })],
+    [/^hc read/, { stdout: AGY_READY }],
+    [/^herdr-app do/, { code: 0 }],
+    [/^hc label/, out({})],
+  ]);
+  const r1 = await createHerdrApp({ run: cleared, sleep: async () => {} }).agentStart({ name: 'agy1', kind: 'agy', cwd: '/wt', tab: 'tb1', label: 'foreman:x' });
+  assert.deepEqual(r1, { ok: true, pane: 't9a' });
+  assert.equal(cleared.calls.some((c) => c.line.startsWith('hc label')), false);
+  assert.ok(!doCalls(cleared).some(([cmd, a]) => cmd === 'tab.rename' && /needs you/.test(a.name)));
+
+  // Blocked for 2 checks, then idle with AGY_READY.
+  let gets = 0;
+  const settles = fakeRun([
+    [/^hc run/, out({ address: 't9b' })],
+    [/^hc wait/, out({ ended: true, reason: 'status', status: 'blocked' })],
+    [/^hc get/, () => out({ address: 't9b', status: { app: 'antigravity', state: ++gets >= 3 ? 'idle' : 'blocked', kind: 'permission' } })],
+    [/^hc read/, { stdout: AGY_READY }],
+    [/^herdr-app do/, { code: 0 }],
+    [/^hc label/, out({})],
+  ]);
+  const r2 = await createHerdrApp({ run: settles, sleep: async () => {} }).agentStart({ name: 'agy1', kind: 'agy', cwd: '/wt', tab: 'tb1', label: 'foreman:x' });
+  assert.deepEqual(r2, { ok: true, pane: 't9b' });
+  assert.equal(settles.calls.some((c) => c.line.startsWith('hc label')), false);
+
+  // Transitions to idle BUT a real question is on screen: must never treat as ready.
+  const realQuestion = fakeRun([
+    [/^hc run/, out({ address: 't9c' })],
+    [/^hc wait/, out({ ended: true, reason: 'status', status: 'blocked' })],
+    [/^hc get/, out({ address: 't9c', status: { app: 'antigravity', state: 'idle' } })],
+    [/^hc read/, { stdout: 'Allow running rm -rf?\n ❯ 1. Yes\n   2. No' }],
+    [/^herdr-app do/, { code: 0 }],
+    [/^hc label/, out({})],
+  ]);
+  const r3 = await createHerdrApp({ run: realQuestion, sleep: async () => {} }).agentStart({ name: 'agy1', kind: 'agy', cwd: '/wt', tab: 'tb1', label: 'foreman:x' });
+  assert.equal(r3.ok, false);
+  assert.equal(r3.code, 'agent_not_ready');
+  assert.match(r3.message, /asks for permission/);
+});
+
+test('agentStart resumes waitReady when a transient blocked status becomes working', async () => {
+  let waits = 0;
+  const run = fakeRun([
+    [/^hc run/, out({ address: 't9d' })],
+    [/^hc wait/, () => out({ ended: true, reason: 'status', status: ++waits === 1 ? 'blocked' : 'idle' })],
+    [/^hc get/, out({ address: 't9d', status: { app: 'antigravity', state: 'working' } })],
+    [/^hc read/, { stdout: AGY_READY }],
+    [/^herdr-app do/, { code: 0 }],
+  ]);
+  const res = await createHerdrApp({ run, sleep: async () => {} }).agentStart({ name: 'agy1', kind: 'agy', cwd: '/wt', timeoutMs: 20000 });
+  assert.deepEqual(res, { ok: true, pane: 't9d' });
+  assert.equal(waits, 2);
+});
+
+test('agentStart sees narrow opencode ready from its input box at the second check-in', async () => {
+  const run = fakeRun([
+    [/^hc run/, out({ address: 't9e' })],
+    [/^hc wait/, out({ ended: false, reason: 'timeout', status: null, terminal: 't9e' })],
+    [/^hc get/, out({ address: 't9e', reported: false, status: null })],
+    [/^hc read/, { stdout: OPENCODE_READY_NARROW }],
+    [/^herdr-app do/, { code: 0 }],
+  ]);
+  const res = await createHerdrApp({ run, sleep: async () => {} }).agentStart({ name: 'oc1', kind: 'opencode', cwd: '/wt', timeoutMs: 90000 });
+  assert.deepEqual(res, { ok: true, pane: 't9e' });
+  assert.equal(run.calls.filter((c) => c.args[0] === 'wait').length, 2);
+});
+
+test('agentList includes status_kind from hc get for blocked terminals only', async () => {
+  const run = fakeRun([
+    ls([
+      { address: 't7', name: 'w1', cwd: '/wt/w1', state: 'live', status: 'working' },
+      { address: 't8', name: 'w2', cwd: '/wt/w2', state: 'live', status: 'blocked' },
+    ]),
+    [/^hc get --json t8/, out({ address: 't8', status: { app: 'antigravity', state: 'blocked', kind: 'permission' } })],
+  ]);
+  const agents = await createHerdrApp({ run }).agentList();
+  assert.deepEqual(agents, [
+    { name: 'w1', pane_id: 't7', agent_status: 'working', cwd: '/wt/w1' },
+    { name: 'w2', pane_id: 't8', agent_status: 'blocked', status_kind: 'permission', cwd: '/wt/w2' },
+  ]);
+  assert.equal(run.calls.filter((c) => c.args[0] === 'get').length, 1);
 });

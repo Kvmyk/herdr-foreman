@@ -161,13 +161,13 @@ export async function respawnWorker({ run, herdr, spec, pane = null, newTab = fa
   }
   let status = res.ok ? 'ready' : 'not_ready';
   let error = res.ok ? null : `${res.code}: ${res.message}`;
-  if (!res.ok && res.code !== 'agent_exited') {
+  if (!res.ok && res.code !== 'agent_exited' && res.code !== 'agent_error') {
     target.paneId = res.pane ?? paneId;
-    const { answered } = await answerStartDialogs({ herdr, w: target, auto, sleep, pressed: answeredEarly.has(name) });
-    if (answered) {
+    const { answered, ready } = await answerStartDialogs({ herdr, w: target, auto, sleep, pressed: answeredEarly.has(name) });
+    if (answered || ready) {
       status = 'ready';
       error = null;
-      warnings.push(dialogWarning(target, answered));
+      if (answered) warnings.push(dialogWarning(target, answered));
     }
   }
   const { endedAt, endedPhase, ...rest } = w;

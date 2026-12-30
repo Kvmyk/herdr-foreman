@@ -228,7 +228,9 @@ export const PROBES = Object.freeze({
     probe: probeAgy, modelArgs: flag('--model'), effortArgs: flag('--effort'), effortFromModel: true,
     // --mode auto still asks before every shell command; this flag approves them. Workers run in
     // foreman's own worktrees, where the push guard applies.
-    autoArgs: ['--dangerously-skip-permissions'], verified: true,
+    autoArgs: ['--dangerously-skip-permissions'],
+    // Keep each worker on its own embedded server when the user enabled Shared Server.
+    optionalWorkerArgs: ['--no-server'], verified: true,
   },
   opencode: {
     probe: probeOpencode, modelArgs: flag('--model'), listsModels: true, autoArgs: ['--auto'], verified: true,

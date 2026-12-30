@@ -58,7 +58,15 @@ const EMPTY_INPUT = [
   /^[\s│┃|]*[>›❯][\s│┃|]*$/,
   /^\s*›\s*(?:Ask Codex to do anything|Explain this codebase|Summarize recent commits|Implement \{feature\}|(?:Find and fix a bug|Write tests|Improve documentation) (?:in|for) @filename|Run \/review on my current changes|Use \/skills to list available skills)\b/,
   /^[\s│┃|]*>?\s*Ask anything\b/,
+  /^[\s│┃|]*>\s*Auto mode: edits & safe commands(?:\.{3}|…)?\s*$/,
 ];
+// opencode draws its input inside contiguous ┃ rows directly above a ╹▀ border.
+const BOX_BOTTOM = /^\s*╹▀+\s*$/;
+const BOX_ROW = /^\s*┃(.*)$/;
+const OPENCODE_EMPTY = /^Ask anything(?:\.{3}|…)/;
+// Column-wrapped busy hint ("esc" / "inter" / "rupt") in a narrow opencode footer.
+const BUSY_COLUMN = /^esc(?:to)?(?:int|canc)|^escinterrupt/i;
+const WORD = /\S+/g;
 const SNIPPET = 30;
 // Dialogs and the busy line sit at the bottom: older output above them is not read.
 const BOTTOM = 6;
@@ -122,9 +130,81 @@ export function modalShown(screen, kind = null, text = '') {
   return MODAL_TYPES.includes(c?.type) ? c : null;
 }
 
-// True when one of the last lines is an empty input (the prompt sign alone,
-// or the placeholder an agent shows there).
+// The text blocks inside opencode's input box (contiguous ┃ rows directly
+// above its ╹▀ bottom border), or null when no such box is on screen. Reads
+// raw lines so blank ┃ separator rows are preserved.
+function opencodeBox(screen) {
+  const rows = String(screen ?? '').split(/\r?\n/).map((l) => l.trimEnd()).slice(-40);
+  const bottom = rows.findLastIndex((line) => BOX_BOTTOM.test(line));
+  if (bottom < 1) return null;
+  const inside = [];
+  for (let i = bottom - 1; i >= 0; i--) {
+    const m = BOX_ROW.exec(rows[i]);
+    if (!m) break;
+    inside.unshift(m[1].trim());
+  }
+  if (!inside.length) return null;
+  const blocks = [];
+  let cur = [];
+  for (const row of inside) {
+    if (!row) {
+      if (cur.length) { blocks.push(cur.join(' ')); cur = []; }
+    } else {
+      cur.push(row);
+    }
+  }
+  if (cur.length) blocks.push(cur.join(' '));
+  return blocks;
+}
+
+// Like otherLines, but keeps blank ┃ separator rows for opencodeBox and column
+// alignment for busyShown.
+function stripPromptLines(screen, text, lines = 40) {
+  const t = squash(unwrap(text));
+  return String(screen ?? '').split(/\r?\n/).slice(-lines).filter((line) => {
+    const s = squash(unwrap(line)).replace(/^[>›❯┃│|]+/, '');
+    return !(s && t.includes(s)) && !PASTE_PLACEHOLDER.test(line);
+  }).join('\n');
+}
+
+// Lines below opencode's ╹▀ bottom border, or the last BOTTOM non-blank lines.
+function footerLines(screen) {
+  const rows = String(screen ?? '').split(/\r?\n/).map((l) => l.trimEnd()).slice(-40);
+  const bottom = rows.findLastIndex((line) => BOX_BOTTOM.test(line));
+  if (bottom >= 0) return rows.slice(bottom + 1).filter((l) => l.trim());
+  return screenTail(screen, BOTTOM, 4000).split('\n').filter(Boolean);
+}
+
+// Column-aligned wrapped "esc interrupt" / "esc to int…" (narrow opencode footer).
+function wrappedBusy(lines) {
+  for (let i = 0; i < lines.length; i++) {
+    for (const m of lines[i].matchAll(/\besc\b/gi)) {
+      const start = m.index;
+      const end = start + m[0].length;
+      let col = m[0];
+      for (let j = i + 1; j < lines.length && j <= i + 4; j++) {
+        const hit = [...lines[j].matchAll(WORD)].find((w) => w.index < end + 1 && w.index + w[0].length > start - 1);
+        if (!hit) break;
+        col += hit[0];
+        if (BUSY_COLUMN.test(col)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+// True when the footer shows the agent is working on a turn (including wrapped
+// "esc / inter / rupt" in a narrow opencode pane). Never scans output above the box.
+export function busyShown(screen) {
+  const lines = footerLines(screen);
+  return BUSY.test(lines.join('\n')) || wrappedBusy(lines);
+}
+
+// True when the input box (for opencode, anchored on its ╹▀ border so old
+// output above it never counts) or one of the last lines is empty.
 export function inputEmpty(screen, lines = BOTTOM) {
+  const box = opencodeBox(screen);
+  if (box) return box.some((block) => OPENCODE_EMPTY.test(block));
   return screenTail(screen, lines, 4000).split('\n').some((line) => EMPTY_INPUT.some((re) => re.test(line)));
 }
 
@@ -159,10 +239,11 @@ export async function checkSubmit({
       return { seen: 'unknown' };
     }
     const rest = otherLines(screen, text, lines).split('\n').slice(-BOTTOM);
-    if (BUSY.test(rest.join('\n'))) return { seen: 'busy' };
+    const cleaned = stripPromptLines(screen, text, Math.max(lines, 40));
+    if (busyShown(cleaned)) return { seen: 'busy' };
     const dialog = modalShown(screen, kind, text) ?? classifyScreen(kind ?? 'agent', rest.join('\n'));
     if (dialog) return { seen: 'dialog', label: dialog.label };
-    if (rest.some((line) => EMPTY_INPUT.some((re) => re.test(line)))) return { seen: textSeen ? 'sent' : 'empty' };
+    if (inputEmpty(cleaned, BOTTOM)) return { seen: textSeen ? 'sent' : 'empty' };
     if (promptStuck(screen, text, lines)) {
       textSeen = true;
       return { seen: 'stuck', screen };

@@ -228,3 +228,47 @@ test('wait in herdr (no pins there) and a pin that fails change nothing about th
   assert.equal(plain.result, 'attention');
   assert.deepEqual(failing, plain);
 });
+
+test('wait treats an unknown-status agent with narrow wrapped esc interrupt as working, and ignores stale or idle ones', async () => {
+  const { OPENCODE_WORKING_NARROW, OPENCODE_READY_NARROW } = await import('./fixtures/screens.js');
+  // Unknown status while working in narrow pane: keeps waiting (timeout, not idle).
+  const working = world({ script: [{ w1: 'unknown' }], screens: { w1: () => OPENCODE_WORKING_NARROW } });
+  const r1 = await waitForWorkers({ run, only: ['w1'], ...working, phase: 'investigate', pollMs: 3000, quietMs: 6000, timeoutMs: 12000 });
+  assert.equal(r1.result, 'timeout');
+  assert.equal(r1.workers.w1, 'working');
+  // Transitions from working to ready narrow pane (with stale "esc interrupt" above the box): stops as idle without report.
+  const finished = world({
+    script: [{ w1: 'unknown' }],
+    screens: { w1: (poll) => (poll < 2 ? OPENCODE_WORKING_NARROW : `old: esc interrupt\n${OPENCODE_READY_NARROW}`) },
+  });
+  const r2 = await waitForWorkers({ run, only: ['w1'], ...finished, phase: 'investigate', pollMs: 3000, quietMs: 6000, timeoutMs: 30000 });
+  assert.equal(r2.result, 'attention');
+  assert.equal(r2.workers.w1.state, 'idle');
+  // Explicit idle status ignores busy hint on screen.
+  const explicitIdle = world({ script: [{ w1: 'idle' }], screens: { w1: () => OPENCODE_WORKING_NARROW }, reports: { w1: 0 } });
+  const r3 = await waitForWorkers({ run, only: ['w1'], ...explicitIdle, phase: 'investigate', pollMs: 3000 });
+  assert.deepEqual(r3.workers, { w1: 'done' });
+});
+
+test('wait passes blocked status_kind from agentList to describeBlocked', async () => {
+  const { AGY_AUTO_NOTICE } = await import('./fixtures/screens.js');
+  const make = (statusKind, screen) => {
+    let poll = 0;
+    let clock = 0;
+    return {
+      herdr: {
+        agentList: async () => [{ name: 'w2', agent_status: 'blocked', ...(statusKind ? { status_kind: statusKind } : {}) }],
+        agentRead: async () => screen,
+      },
+      exists: () => false,
+      sleep: async (ms) => { clock += ms; poll++; },
+      now: () => clock,
+      polls: () => poll,
+    };
+  };
+  const r1 = await waitForWorkers({ run, only: ['w2'], ...make('permission', 'waiting...'), phase: 'investigate', pollMs: 3000, stableMs: 6000 });
+  assert.match(r1.workers.w2.hint, /asks for permission/);
+  // Notice still overrides hc's permission kind.
+  const r2 = await waitForWorkers({ run, only: ['w2'], ...make('permission', AGY_AUTO_NOTICE), phase: 'investigate', pollMs: 3000, stableMs: 6000 });
+  assert.match(r2.workers.w2.hint, /shows a notice/);
+});

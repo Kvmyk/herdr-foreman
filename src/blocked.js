@@ -38,6 +38,8 @@ export function trustKeys(screen) {
 // ("permissions", "update available") are not a question.
 const NOISE = [
   /update available!?\s*run:/i,
+  /^\s*\/update\s+to\s+upgrade\b/i,
+  /^\s*>\s*Auto mode: edits & safe commands/i,
   /\b(?:bypass permissions|auto mode|accept edits|plan mode) on\b/i,
   /shift\+tab to cycle/i,
   /^\s*\/\w+\s+[-–—]\s/,
