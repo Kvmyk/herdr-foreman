@@ -4,6 +4,7 @@
 import path from 'node:path';
 import { spawn as nodeSpawn } from 'node:child_process';
 import { describeBlocked } from './blocked.js';
+import { busyShown } from './herdr.js';
 
 const REPORT = { investigate: 'proposals.md', implement: 'report.md' };
 const RULE_ONLY = /^[\s─-╿]+$/;
@@ -56,7 +57,7 @@ export async function waitForWorkers({
   const memo = Object.fromEntries(workers.map((w) => [w.name, { seenWorking: false, idleSince: null, blockedSince: null, screen: null }]));
   const start = now();
   // What a blocked screen asks, with the exact command that answers it.
-  const hintFor = (w, screen) => describeBlocked({ kind: w.kind ?? 'agent', screen, task: run.task, name: w.name, foremanCmd });
+  const hintFor = (w, screen, blockedKind = null) => describeBlocked({ kind: w.kind ?? 'agent', screen, task: run.task, name: w.name, foremanCmd, blockedKind });
   // A report left from an earlier round does not count: it must be newer than the last brief.
   const fresh = (w, file) => {
     if (!exists(file)) return false;
@@ -64,7 +65,8 @@ export async function waitForWorkers({
     const modified = briefed && mtimeMs ? mtimeMs(file) : null;
     return modified == null || modified >= briefed;
   };
-  const read = async (name) => screenTail(await herdr.agentRead(name).catch(() => ''));
+  const readRaw = async (name) => herdr.agentRead(name).catch(() => '');
+  const read = async (name) => screenTail(await readRaw(name));
 
   for (;;) {
     const agents = await herdr.agentList();
@@ -98,7 +100,7 @@ export async function waitForWorkers({
           Object.assign(m, { screen, blockedSince: now() });
           out[w.name] = 'working';
         } else if (now() - m.blockedSince >= stableMs) {
-          out[w.name] = { state: 'blocked', screen, ...hintObj(hintFor(w, screen)) };
+          out[w.name] = { state: 'blocked', screen, ...hintObj(hintFor(w, screen, agent.status_kind ?? null)) };
           attention = true;
         } else {
           out[w.name] = 'working';
@@ -117,13 +119,20 @@ export async function waitForWorkers({
 
       // idle, done or unknown: the agent is not doing anything right now.
       Object.assign(m, { blockedSince: null, screen: null });
-      m.idleSince ??= now();
       const hasReport = report ? fresh(w, path.join(w.reportDir, report)) : false;
+      const raw = state === 'unknown' && !hasReport ? await readRaw(w.name) : null;
+      if (raw && busyShown(raw)) {
+        Object.assign(m, { seenWorking: true, idleSince: null });
+        out[w.name] = 'working';
+        allDone = false;
+        continue;
+      }
+      m.idleSince ??= now();
       const settled = m.seenWorking || now() - m.idleSince >= quietMs;
       if (hasReport || (!report && settled)) {
         out[w.name] = 'done';
       } else if (settled) {
-        out[w.name] = { state: 'idle', note: `finished without ${report}`, screen: await read(w.name) };
+        out[w.name] = { state: 'idle', note: `finished without ${report}`, screen: raw !== null ? screenTail(raw) : await read(w.name) };
         attention = true;
         allDone = false;
       } else {

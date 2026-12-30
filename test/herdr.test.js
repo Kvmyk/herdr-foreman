@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHerdr, HerdrError, promptStuck, submitIfStuck, checkSubmit, clearForPrompt, STABLE_MS } from '../src/herdr.js';
-import { OPENCODE_UPDATE_MODAL, OPENCODE_READY, AGY_AUTO_NOTICE } from './fixtures/screens.js';
+import { createHerdr, HerdrError, promptStuck, submitIfStuck, checkSubmit, clearForPrompt, inputEmpty, busyShown, STABLE_MS } from '../src/herdr.js';
+import { OPENCODE_UPDATE_MODAL, OPENCODE_READY, OPENCODE_READY_NARROW, OPENCODE_WORKING_NARROW, AGY_AUTO_NOTICE, AGY_READY } from './fixtures/screens.js';
 import { submitStrategy } from '../src/inventory/kinds.js';
 import { fakeRun, json, herdrError } from './helpers.js';
 
@@ -64,6 +64,28 @@ test('paneSplit formats ratio with dot and returns pane id', async () => {
   assert.equal(await herdr.paneSplit({ pane: 'w1:p1', direction: 'down', ratio: 1 / 3, cwd: '/wt' }), 'w1:p4');
   assert.ok(run.calls[0].line.includes('--ratio 0.3333'));
   assert.ok(run.calls[0].args.includes('--no-focus'));
+});
+
+test('a new tab or pane gets its variables; an older herdr without --env opens it without them', async () => {
+  const replies = [[/^herdr tab create/, json({ tab: { tab_id: 'w1:t3' }, root_pane: { pane_id: 'w1:p9' } })], [/^herdr pane split/, json({ pane: { pane_id: 'w1:p4' } })]];
+  const env = { A: '{"model":"x/y"}' };
+  const run = fakeRun(replies);
+  const herdr = createHerdr({ run });
+  await herdr.tabCreate({ cwd: '/r', env });
+  await herdr.paneSplit({ pane: 'w1:p1', direction: 'down', ratio: 0.5, cwd: '/wt', env });
+  for (const { args } of run.calls) assert.equal(args[args.indexOf('--env') + 1], 'A={"model":"x/y"}');
+  for (const refuse of [() => ({ code: 2, stderr: 'unknown option: --env' }), () => { throw Object.assign(new Error('argument not allowed'), { code: 'UNSAFE_ARG' }); }]) {
+    const old = fakeRun([[/ --env /, refuse], ...replies]);
+    let told = 0;
+    const options = { cwd: '/r', env, onNoEnv: () => { told++; } };
+    assert.equal((await createHerdr({ run: old }).tabCreate(options)).paneId, 'w1:p9');
+    assert.equal(await createHerdr({ run: old }).paneSplit({ ...options, pane: 'w1:p1', direction: 'down', ratio: 0.5 }), 'w1:p4');
+    assert.equal(told, 2);
+  }
+  // Any other failure is still one, and is not tried twice.
+  const full = fakeRun([[/^herdr pane split/, herdrError('pane_too_small', 'no room')]]);
+  await assert.rejects(createHerdr({ run: full }).paneSplit({ pane: 'w1:p1', direction: 'down', ratio: 0.5, cwd: '/wt', env }), { code: 'pane_too_small' });
+  assert.equal(full.calls.length, 1);
 });
 
 test('agentList returns agents', async () => {
@@ -344,4 +366,42 @@ test('clearForPrompt closes a notice first, and holds a prompt back from a modal
   assert.equal(await clearForPrompt({ read: async () => OPENCODE_READY, keys, sleep: async () => {}, kind: 'opencode' }), null);
   assert.equal(await clearForPrompt({ read: async () => { throw new Error('gone'); }, keys, sleep: async () => {} }), null);
   assert.deepEqual(pressed, ['esc']);
+});
+
+test('inputEmpty recognizes agy 1.6.6 placeholder and narrow opencode input box, ignoring stale lines above', () => {
+  assert.equal(inputEmpty(AGY_READY), true);
+  assert.equal(inputEmpty(OPENCODE_READY_NARROW), true);
+  assert.equal(inputEmpty(OPENCODE_READY), true);
+  assert.equal(inputEmpty(OPENCODE_WORKING_NARROW), false);
+  // Stale bare prompt or placeholder above a filled opencode box must never count as empty.
+  const filled = OPENCODE_READY_NARROW
+    .replace('Ask anything… "Fix broken', 'fix the login bug')
+    .replace('tests"', 'right now');
+  assert.equal(inputEmpty(`> \nAsk anything... "old"\n${filled}`), false);
+});
+
+test('checkSubmit sees agy 1.6.6 empty placeholder as sent or lost', async () => {
+  let presses = 0;
+  const press = async () => { presses++; };
+  const msg = 'Reply only DONE when finished.';
+  assert.deepEqual(await checkSubmit({ read: screens(AGY_READY), press, sleep: async () => {}, text: msg, kind: 'agy', platform: 'win32' }), { submitted: false, reason: 'lost' });
+  const typed = AGY_READY.replace('Auto mode: edits & safe commands...', msg);
+  assert.deepEqual(await checkSubmit({ read: screens(typed, typed, AGY_READY), press, sleep: async () => {}, text: msg, kind: 'agy', platform: 'win32' }), { submitted: true });
+  assert.equal(presses, 1);
+});
+
+test('checkSubmit sees narrow opencode empty box as lost/sent and wrapped esc interrupt as working', async () => {
+  let presses = 0;
+  const press = async () => { presses++; };
+  assert.deepEqual(await checkSubmit({ read: screens(OPENCODE_READY_NARROW), press, sleep: async () => {}, text: BRIEF, kind: 'opencode', platform: 'win32' }), { submitted: false, reason: 'lost' });
+  const typed = OPENCODE_READY_NARROW.replace('Ask anything… "Fix broken', 'Reply only DONE').replace('tests"', 'when finished.');
+  assert.deepEqual(await checkSubmit({ read: screens(typed, typed, OPENCODE_READY_NARROW), press, sleep: async () => {}, text: 'Reply only DONE when finished.', kind: 'opencode', platform: 'win32' }), { submitted: true });
+  assert.equal(presses, 1);
+  // Working narrow pane: column-wrapped "esc / inter / rupt" means already submitted, zero presses.
+  presses = 0;
+  assert.deepEqual(await checkSubmit({ read: screens(OPENCODE_WORKING_NARROW), press, sleep: async () => {}, text: BRIEF, kind: 'opencode', platform: 'win32' }), { submitted: true });
+  assert.equal(presses, 0);
+  // Stale "esc interrupt" above the opencode box must not count as busy.
+  assert.equal(busyShown(`old output: esc interrupt\n${OPENCODE_READY_NARROW}`), false);
+  assert.equal(busyShown(OPENCODE_WORKING_NARROW), true);
 });

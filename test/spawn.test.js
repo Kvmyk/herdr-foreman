@@ -543,11 +543,16 @@ test('a recorded start failure has the error on the screen and the agent version
   const p = { ...paths, home: path.resolve('/s'), startFailures: path.resolve('/s/start-failures.json') };
   f.herdr.agentStart = async () => ({ ok: false, code: 'agent_exited', message: 'codex exited (code 1)' });
   f.herdr.agentRead = async () => 'starting\nError: unknown configuration field `x`\n';
-  const run = async (cmd, args) => ({ code: 0, stdout: args[0] === '--version' ? 'codex-cli 0.180.0\n' : '', stderr: '' });
+  const limits = [];
+  const run = async (cmd, args, options) => {
+    if (args[0] === '--version') limits.push(options.timeoutMs);
+    return { code: 0, stdout: args[0] === '--version' ? 'codex-cli 0.180.0\n' : '', stderr: '' };
+  };
   await call(f, { paths: p, specs: ['w1=codex'], run });
   const { codex } = JSON.parse(f.files[p.startFailures]);
   assert.equal(codex.message, 'agent_exited: codex exited (code 1): Error: unknown configuration field `x`');
   assert.equal(codex.version, 'codex-cli 0.180.0');
+  assert.deepEqual(limits, [10000]);
 });
 
 test('start flags are checked against the agent help even without --auto', async () => {
@@ -845,4 +850,169 @@ test('a bad --skills creates nothing', async () => {
   const f = fakes({ dirty: true });
   await assert.rejects(call(f, { specs: ['w1=claude'], includeUncommitted: true, skills: 'w2=a' }), /not a worker/);
   assert.equal(f.log.length, 0);
+});
+
+// opencode of a given version, offering two models; every line it is asked is kept.
+function opencodeRun(version, { help = '--standalone --auto --model', models = 'opencode/a\nopencode/b\n' } = {}) {
+  const lines = [];
+  const run = async (cmd, args, opts) => {
+    lines.push([cmd, ...args].join(' '));
+    run.opts.push(opts);
+    if (args[0] === '--version') return version === null ? { code: null, stdout: '', stderr: '', timedOut: true } : { code: 0, stdout: `${version}\n`, stderr: '' };
+    return { code: 0, stdout: args[0] === 'models' ? models : help, stderr: '' };
+  };
+  return Object.assign(run, { lines, opts: [] });
+}
+const startsOf = (f) => f.log.filter(([k]) => k === 'start').map(([, o]) => o);
+const opened = (f) => f.log.filter(([k]) => k === 'split' || k === 'tab').map(([, o]) => o.env ?? null);
+const CONFIG = 'OPENCODE_CONFIG_CONTENT';
+
+test('opencode 1.x starts with --model as before', async () => {
+  const f = fakes();
+  const run = opencodeRun('1.19.6');
+  const { warnings } = await call(f, { specs: ['a=opencode:opencode/a', 'b=opencode'], run, env: {} });
+  assert.deepEqual(startsOf(f).map((o) => o.args), [['--model', 'opencode/a'], []]);
+  assert.deepEqual(opened(f), [null, null]);
+  assert.deepEqual(warnings, []);
+  assert.equal(run.lines.filter((l) => l === 'opencode --version').length, 1);
+  assert.ok(!run.lines.some((l) => l.includes('models')));
+});
+
+test('opencode 2.x gets its model through the variable of its own pane, and a server of its own', async () => {
+  for (const layout of ['stack', 'grid', 'tabs']) {
+    const f = fakes();
+    const run = opencodeRun('opencode v2.7.0');
+    const { warnings } = await call(f, {
+      specs: ['c=claude', 'a=opencode:opencode/a', 'b=opencode:opencode/b', 'd=opencode'], auto: true, run, config: { ...DEFAULT_CONFIG, layout },
+      env: { [CONFIG]: '{"share":"disabled","model":"o/l"}' },
+    });
+    const by = Object.fromEntries(startsOf(f).map((o) => [o.name, o]));
+    assert.deepEqual(by.a.args, ['--standalone', '--auto']);
+    assert.deepEqual(by.d.args, ['--standalone', '--auto']);
+    // Each pane is made in the worker's own worktree: the variable must be on that one.
+    const panes = f.log.filter(([k]) => k === 'split' || k === 'tab').map(([, o]) => [path.basename(o.cwd), o.env ? JSON.parse(o.env[CONFIG]) : null]);
+    assert.deepEqual(Object.fromEntries(panes), {
+      c: null, a: { share: 'disabled', model: 'opencode/a' }, b: { share: 'disabled', model: 'opencode/b' }, d: null,
+    });
+    assert.ok(!warnings.some((w) => /opencode/.test(w)), warnings.join('\n'));
+    for (const once of ['opencode --version', 'opencode models --standalone']) assert.equal(run.lines.filter((l) => l === once).length, 1, once);
+  }
+});
+
+test('in the Herdr app the start gets what to merge, not the user\'s own value', async () => {
+  const f = fakes();
+  f.herdr.kind = 'app';
+  f.herdr.here = async () => ({ space: 'sp1', tab: 'tb1' });
+  await call(f, { specs: ['a=opencode:opencode/a', 'b=opencode'], run: opencodeRun('opencode v2.7.0'), env: { [CONFIG]: '{"key":"secret"}' } });
+  assert.deepEqual(startsOf(f).map((o) => o.env), [{ [CONFIG]: { model: 'opencode/a' } }, null]);
+});
+
+test('an opencode whose version cannot be read starts like 1.x, with a warning', async () => {
+  const f = fakes();
+  const { warnings } = await call(f, { specs: ['a=opencode:opencode/a'], run: opencodeRun(null), env: {} });
+  assert.deepEqual(startsOf(f)[0].args, ['--model', 'opencode/a']);
+  assert.equal(warnings.filter((w) => /"opencode --version"/.test(w)).length, 1);
+});
+
+test('a model opencode 2.x does not offer is named before it starts with another one', async () => {
+  const f = fakes();
+  const { warnings } = await call(f, { specs: ['a=opencode:opencode/gone', 'b=opencode:opencode/b'], run: opencodeRun('opencode v2.7.0'), env: {} });
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /^a: opencode does not offer opencode\/gone now/);
+  // A list that cannot be read says nothing.
+  const quiet = await call(fakes(), { specs: ['a=opencode:opencode/gone'], run: opencodeRun('opencode v2.7.0', { models: '' }), env: {} });
+  assert.deepEqual(quiet.warnings, []);
+});
+
+test('a model that cannot be passed leaves opencode 2.x on its default, with a warning', async () => {
+  const broken = fakes();
+  const one = await call(broken, { specs: ['a=opencode:opencode/a'], run: opencodeRun('opencode v2.7.0'), env: { [CONFIG]: '{broken' } });
+  assert.deepEqual(opened(broken), [null]);
+  assert.match(one.warnings.join('\n'), /a: .*OPENCODE_CONFIG_CONTENT.*default model/);
+  // An older herdr without --env: the pane opens without it.
+  const old = fakes();
+  const split = old.herdr.paneSplit;
+  old.herdr.paneSplit = async (o) => { o.onNoEnv?.(); return split(o); };
+  const two = await call(old, { specs: ['a=opencode:opencode/a'], run: opencodeRun('opencode v2.7.0'), env: {} });
+  assert.match(two.warnings.join('\n'), /a: .*herdr.*default model/);
+  assert.equal(two.workers[0].status, 'ready');
+});
+
+test('spawn recovers when a blocked start cleared to idle with no dialog (and clears pins)', async () => {
+  const { AGY_READY } = await import('./fixtures/screens.js');
+  const f = fakes();
+  const told = [];
+  let started = false;
+  let lists = 0;
+  f.herdr.agentStart = async () => { started = true; return { ok: false, pane: 't9', code: 'agent_not_ready', message: 'agy is waiting for an answer (permission)' }; };
+  f.herdr.agentRead = async () => AGY_READY;
+  f.herdr.answered = async (t) => { told.push(t); };
+  f.herdr.agentList = async () => (!started ? [] : (++lists >= 2 ? [{ name: 'v3', agent_status: 'idle' }] : [{ name: 'v3', agent_status: 'blocked' }]));
+  const { workers, warnings } = await call(f, { specs: ['v3=agy'], sleep: async () => {} });
+  assert.equal(workers[0].status, 'ready');
+  assert.equal(workers[0].error, null);
+  assert.deepEqual(told, ['t9']);
+  assert.deepEqual(warnings, []);
+});
+
+test('spawn recovers after watchTrust answered and the dialog is already gone', async () => {
+  const { AGY_READY } = await import('./fixtures/screens.js');
+  const f = fakes();
+  const told = [];
+  let started = false;
+  let answered = false;
+  f.herdr.agentRead = async () => (answered ? AGY_READY : 'Do you trust this folder?\n > Yes, I trust this folder\n   No, exit');
+  f.herdr.agentKeys = async () => { answered = true; };
+  f.herdr.agentStart = async () => {
+    for (let i = 0; i < 50 && !answered; i++) await new Promise((r) => setImmediate(r));
+    started = true;
+    return { ok: false, pane: 't9', code: 'agent_not_ready', message: 'agy is waiting for an answer (permission)' };
+  };
+  f.herdr.answered = async (t) => { told.push(t); };
+  f.herdr.agentList = async () => (started ? [{ name: 'v3', agent_status: 'idle' }] : []);
+  const { workers } = await call(f, { specs: ['v3=agy'], sleep: async () => {} });
+  assert.equal(workers[0].status, 'ready');
+  assert.deepEqual(told, ['t9']);
+});
+
+test('spawn never treats an idle agent with a real dialog as ready, and skips recovery on agent_error', async () => {
+  const f = fakes();
+  let started1 = false;
+  f.herdr.agentStart = async () => { started1 = true; return { ok: false, pane: 't9', code: 'agent_not_ready', message: 'agy is waiting for an answer (permission)' }; };
+  f.herdr.agentRead = async () => 'Allow running rm -rf?\n ❯ 1. Yes\n   2. No';
+  f.herdr.agentList = async () => (started1 ? [{ name: 'v3', agent_status: 'idle' }] : []);
+  const r1 = await call(f, { specs: ['v3=agy'], sleep: async () => {} });
+  assert.equal(r1.workers[0].status, 'not_ready');
+  assert.match(r1.workers[0].error, /asks for permission/);
+
+  const f2 = fakes();
+  let started2 = false;
+  f2.herdr.agentStart = async () => { started2 = true; return { ok: false, pane: 't9', code: 'agent_error', message: 'agy reported an error: bad model' }; };
+  f2.herdr.agentRead = async () => 'some screen';
+  f2.herdr.agentList = async () => (started2 ? [{ name: 'v3', agent_status: 'idle' }] : []);
+  const r2 = await call(f2, { specs: ['v3=agy'], sleep: async () => {} });
+  assert.equal(r2.workers[0].status, 'not_ready');
+  assert.match(r2.workers[0].error, /agent_error/);
+});
+
+test('spawn passes --no-server to agy workers on both backends only when agy --help lists it', async () => {
+  const helpCalls = [];
+  const runWith = async (cmd, args) => {
+    helpCalls.push([cmd, args]);
+    return { code: 0, stdout: '  --model\n  --no-server  Run with an embedded language server\n', stderr: '' };
+  };
+  for (const useApp of [false, true]) {
+    helpCalls.length = 0;
+    const f = useApp ? appHerdr(fakes()) : fakes();
+    await call(f, { specs: ['a1=agy', 'a2=agy:gemini-helium-high'], ...(useApp ? { pane: 't3' } : {}), run: runWith });
+    const starts = f.log.filter(([k]) => k === 'start').map(([, o]) => o);
+    assert.ok(starts[0].args.includes('--no-server'), `app=${useApp} a1`);
+    assert.ok(starts[1].args.includes('--no-server'), `app=${useApp} a2`);
+    assert.equal(helpCalls.filter(([c]) => c === 'agy').length, 1, `app=${useApp} calls agy --help once`);
+  }
+  const fOld = fakes();
+  const runOld = async () => ({ code: 0, stdout: '  --model\n', stderr: '' });
+  const { warnings } = await call(fOld, { specs: ['a1=agy'], run: runOld });
+  assert.ok(!fOld.log.find(([k]) => k === 'start')[1].args.includes('--no-server'));
+  assert.deepEqual(warnings, []);
 });

@@ -5,6 +5,7 @@ import { buildBrief, briefSkills, summarizeModels, SKILLS_LIMIT } from '../src/b
 import { candidatesFor, loadCatalog } from '../src/skill-catalog.js';
 import { computeSkillStats } from '../src/journal.js';
 import { builtinKnowledge } from '../src/knowledge.js';
+import { startArgsOf } from '../src/startfail.js';
 
 test('brief caches successful probes briefly, skips versions, and accepts --refresh', async () => {
   const files = new Map();
@@ -38,7 +39,29 @@ test('brief caches successful probes briefly, skips versions, and accepts --refr
   assert.equal(await main(['brief', '--json', '--refresh'], deps), 0);
   now += 60000;
   assert.equal(await main(['brief', '--json'], deps), 0);
-  assert.deepEqual(calls, Array.from({ length: 3 }, () => ({ args: ['auth', 'status'], timeoutMs: 4000 })));
+  // 45 s with nothing remembered and with --refresh, 4 s once there is a result to fall back on.
+  assert.deepEqual(calls, [45000, 45000, 4000].map((timeoutMs) => ({ args: ['auth', 'status'], timeoutMs })));
+});
+
+test('a start failure stays recorded only when the version check, with 10 s, does not say otherwise', async () => {
+  const limits = [];
+  const files = { failures: JSON.stringify({ pi: { at: new Date(1000).toISOString(), message: 'x', args: startArgsOf('pi'), version: '1' } }) };
+  const deps = {
+    env: {}, cwd: process.cwd(), homedir: process.cwd(), now: () => 2000, which: () => null,
+    paths: { agentsCache: 'agents', journal: 'journal', modelsDevCache: 'models', startFailures: 'failures' },
+    readFile: (file) => {
+      if (!(file in files)) throw Object.assign(new Error('missing'), { code: 'ENOENT' });
+      return files[file];
+    },
+    readJson: () => null, writeFile: () => {}, fetchImpl: async () => ({ ok: true, json: async () => ({}) }),
+    run: async (cmd, args, options) => {
+      if (args[0] === '--version') limits.push([cmd, options.timeoutMs]);
+      return { code: 1, stdout: '', stderr: '' };
+    },
+    stdout: { write: () => {} }, stderr: { write: () => {} },
+  };
+  assert.equal(await main(['brief', '--json'], deps), 0);
+  assert.deepEqual(limits, [['pi', 10000]]);
 });
 
 const knowledge = builtinKnowledge();
@@ -66,6 +89,24 @@ test('brief keeps only what planning needs', () => {
   assert.equal(b.sources, undefined);
   assert.equal(b.maxWorkers, 6);
   assert.equal(b.stats, undefined, 'empty stats are left out');
+});
+
+test('brief says which results are stale and why an agent is unknown', () => {
+  const checkedAt = '2026-12-30T09:00:00.000Z';
+  const b = buildBrief({
+    agents: [
+      { ...agents[0], stale: true, checkedAt, reason: 'live check timed out after 4 s, this result is from 3 h ago' },
+      { kind: 'agy', status: 'unknown', code: 'timeout', reason: 'no answer', models: [], defaultModel: null },
+      { kind: 'pi', status: 'unavailable', stale: true, checkedAt, reason: 'no models', models: [], defaultModel: null },
+    ],
+    knowledge, modelsDev, stats: {}, config: { maxWorkers: 6 },
+  });
+  assert.deepEqual([b.agents[0].stale, b.agents[0].checkedAt], [true, checkedAt]);
+  assert.match(b.agents[0].note, /from 3 h ago/);
+  assert.deepEqual(b.unavailable, [
+    { kind: 'agy', status: 'unknown', code: 'timeout', reason: 'no answer' },
+    { kind: 'pi', status: 'unavailable', reason: 'no models', stale: true, checkedAt },
+  ]);
 });
 
 test('brief tells the leader when the repo has uncommitted changes', () => {

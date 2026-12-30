@@ -8,9 +8,11 @@
 // layout "grid") the app lays them out. Workers are started as the leader's
 // children, so every Herdr client lists them under it.
 import path from 'node:path';
-import { HERDR_KINDS, PROBES, EFFORT_LEVELS, autoArgsOf, trustArgsOf } from './inventory/kinds.js';
+import { HERDR_KINDS, EFFORT_LEVELS, autoArgsOf, trustArgsOf, startForm } from './inventory/kinds.js';
 import { planPanes, chooseLayout, MAX_BESIDE_LEADER } from './layout.js';
-import { checkStartFlags, flagsOf } from './startflags.js';
+import { checkStartFlags, flagsOf, optionalArgs } from './startflags.js';
+import { startVersions, missingModels, workerVariables, noModelWarning } from './startform.js';
+import { modalShown } from './herdr.js';
 import { classifyScreen, describeBlocked } from './blocked.js';
 import { recordStartResults, screenError } from './startfail.js';
 import { agentVersion } from './inventory/index.js';
@@ -58,10 +60,12 @@ export function parseSkills(text, names) {
 }
 
 // The command-line arguments a worker's agent starts with (model, effort,
-// auto mode, lean start), and warnings for what its kind cannot take.
-export function agentArgs({ name, kind, model = null, effort = null, auto = false, full = false, config, dirs = [], worktree = null }) {
-  const probe = PROBES[kind];
-  const args = [];
+// auto mode, lean start), and warnings for what its kind cannot take. env: variables to merge
+// something into, for a version of the kind that takes its model from one; null for none.
+export function agentArgs({ name, kind, model = null, effort = null, auto = false, full = false, config, dirs = [], worktree = null, version = null }) {
+  const probe = startForm(kind, version);
+  const args = [...(probe?.startArgs ?? [])];
+  const env = model ? probe?.modelEnv?.(model) ?? null : null;
   const warnings = [];
   let isAuto = false;
   if (model && probe) args.push(...probe.modelArgs(model));
@@ -78,7 +82,7 @@ export function agentArgs({ name, kind, model = null, effort = null, auto = fals
   }
   else if (auto) warnings.push(`no auto-approve mode known for ${kind}; ${name} may still ask for permission`);
   if (config.lean !== false && !full && probe?.leanArgs) args.push(...probe.leanArgs.worker);
-  return { args, auto: isAuto, warnings };
+  return { args, env, auto: isAuto, warnings };
 }
 
 async function validate({ herdr, git, repo, config, task, specs, existing, pane, newTab, effort, branch }) {
@@ -149,31 +153,33 @@ async function openPanes({ herdr, pane, newTab, task, workers, layout, created }
     created.push(paneId);
     return paneId;
   };
+  // A worker's variables are set when its pane opens; noEnv notes that this herdr could not.
+  const place = (w) => ({ cwd: w.worktree, ...(w.env ? { env: w.env, onNoEnv: () => { w.noEnv = true; } } : {}) });
   if (layout === 'tabs') {
     const panes = [];
-    for (const w of workers) panes.push(await openTab({ cwd: w.worktree, label: tabTitle(w.name, task), focus: false }));
+    for (const w of workers) panes.push(await openTab({ ...place(w), label: tabTitle(w.name, task), focus: false }));
     return panes;
   }
   const { leaderRatio, cols, rows, colRatios, rowRatios } = planPanes(workers.length, { layout, newTab });
-  const cwdAt = (c, j) => workers[rows.slice(0, c).reduce((s, n) => s + n, 0) + j].worktree;
+  const placeAt = (c, j) => place(workers[rows.slice(0, c).reduce((s, n) => s + n, 0) + j]);
   const split = async (options) => {
     const id = await herdr.paneSplit(options);
     created.push(id);
     return id;
   };
   const region = newTab
-    ? await openTab({ cwd: cwdAt(0, 0), label: 'foreman:' + task, focus: false })
-    : await split({ pane, direction: 'right', ratio: leaderRatio, cwd: cwdAt(0, 0) });
+    ? await openTab({ ...placeAt(0, 0), label: 'foreman:' + task, focus: false })
+    : await split({ pane, direction: 'right', ratio: leaderRatio, ...placeAt(0, 0) });
   const columns = [region];
   for (let i = 1; i < cols; i++) {
-    columns.push(await split({ pane: columns[i - 1], direction: 'right', ratio: colRatios[i - 1], cwd: cwdAt(i, 0) }));
+    columns.push(await split({ pane: columns[i - 1], direction: 'right', ratio: colRatios[i - 1], ...placeAt(i, 0) }));
   }
   const panes = [];
   for (let c = 0; c < cols; c++) {
     const cell = [columns[c]];
     const ratios = rowRatios[c];
     for (let j = 1; j < rows[c]; j++) {
-      cell.push(await split({ pane: cell[j - 1], direction: 'down', ratio: ratios[j - 1], cwd: cwdAt(c, j) }));
+      cell.push(await split({ pane: cell[j - 1], direction: 'down', ratio: ratios[j - 1], ...placeAt(c, j) }));
     }
     panes.push(...cell);
   }
@@ -215,18 +221,34 @@ async function answerTrust({ herdr, w, keys, sleep, pressed = false }) {
 // Returns { answered: the dialog type or null, screen, hint-able classification c }.
 export async function answerStartDialogs({ herdr, w, auto = false, sleep = null, pressed = false }) {
   let screen = await readTail(herdr, [w.name, w.paneId]);
-  let c = classifyScreen(w.kind, screen);
+  const dialogOf = (s) => modalShown(s, w.kind) ?? classifyScreen(w.kind, s);
+  let c = dialogOf(screen);
+  if (!c) {
+    const statusOf = async () => (await herdr.agentList().catch(() => [])).find((a) => a.name === w.name)?.agent_status ?? null;
+    let status = await statusOf();
+    const waitMs = pressed ? 30000 : (status === 'blocked' ? 6000 : 0);
+    for (let waited = 0; sleep && !c && !['idle', 'done'].includes(status) && waited < waitMs; waited += 1000) {
+      await sleep(1000);
+      screen = await readTail(herdr, [w.name, w.paneId]);
+      c = dialogOf(screen);
+      if (!c) status = await statusOf();
+    }
+    if (!c && ['idle', 'done'].includes(status)) {
+      await Promise.resolve().then(() => herdr.answered?.(w.paneId ?? w.name)).catch(() => {});
+      return { answered: null, ready: true, screen, c: null };
+    }
+  }
   const tries = auto ? AUTO_DIALOG_TRIES : 1;
   for (let n = 0; n < tries && sleep && c && (c.safeToAnswer || (auto && c.keys && AUTO_DIALOGS.includes(c.type))); n++) {
     if (await answerTrust({ herdr, w, keys: c.keys, sleep, pressed: n === 0 && pressed })) {
       await Promise.resolve().then(() => herdr.answered?.(w.paneId ?? w.name)).catch(() => {});
-      return { answered: c.type, screen, c };
+      return { answered: c.type, ready: true, screen, c };
     }
     // Still blocked: look again, the answer may have brought up the next dialog.
     screen = await readTail(herdr, [w.name, w.paneId]);
-    c = classifyScreen(w.kind, screen);
+    c = dialogOf(screen);
   }
-  return { answered: null, screen, c };
+  return { answered: null, ready: false, screen, c };
 }
 
 export const dialogWarning = (w, type) => `${w.name}: answered the ${type === 'trust' ? 'folder-trust' : type} dialog of ${w.kind} for its worktree`;
@@ -264,7 +286,7 @@ async function excludeReports({ git, repo, readFile, appendFile, mkdir }) {
 }
 
 export async function spawnWorkers({
-  herdr, git, paths, config, repo, task, specs, pane, newTab = false, effort = null, full = false, auto = false, branch = null, baseBranch = null, includeUncommitted = false, skills = null, skillSource = null, run = null, prepare = null, writeFile, readFile, appendFile, mkdir, sleep = null, now = Date.now, foremanCmd = 'foreman',
+  herdr, git, paths, config, repo, task, specs, pane, newTab = false, effort = null, full = false, auto = false, branch = null, baseBranch = null, includeUncommitted = false, skills = null, skillSource = null, run = null, env = process.env, prepare = null, writeFile, readFile, appendFile, mkdir, sleep = null, now = Date.now, foremanCmd = 'foreman',
 }) {
   const existing = loadRun(task, { paths, readFile });
   const backend = herdr.kind ?? 'herdr';
@@ -370,6 +392,7 @@ export async function spawnWorkers({
   const created = [];
   let setup;
   let startArgs;
+  let known = new Map();
   try {
     for (const w of workers) {
       await git.addWorktree(repo, w.worktree, w.branch, base);
@@ -388,22 +411,32 @@ export async function spawnWorkers({
 
     // Sandboxed agents (codex) need the repository's .git writable to commit in a worktree.
     const gitDirs = auto ? [await git.commonDir(repo).catch(() => null)].filter(Boolean) : [];
+    const { versions, warnings: unread } = await startVersions({ run, kinds: workers.map((w) => w.kind) });
+    warnings.push(...unread, ...await missingModels({ run, workers, versions, cwd: repo }));
+    known = versions;
     const argsOf = new Map();
     startArgs = workers.map((w) => {
-      const start = agentArgs({ name: w.name, kind: w.kind, model: w.model, effort, auto, full, config, dirs: gitDirs, worktree: w.worktree });
+      const start = agentArgs({ name: w.name, kind: w.kind, model: w.model, effort, auto, full, config, dirs: gitDirs, worktree: w.worktree, version: versions.get(w.kind) });
+      const variables = workerVariables({ worker: w, patches: start.env, env, app: backend === 'app' });
       w.auto = start.auto;
-      warnings.push(...start.warnings);
+      w.env = variables.env;
+      warnings.push(...start.warnings, ...variables.warnings);
       argsOf.set(w.kind, [...new Set([...(argsOf.get(w.kind) ?? []), ...flagsOf(start.args)])]);
       return start.args;
     });
     // Each kind's start flags are checked once against its own --help.
-    if (run) warnings.push(...await checkStartFlags({ run, byKind: argsOf }));
+    if (run) {
+      const helpByKind = new Map();
+      warnings.push(...await checkStartFlags({ run, byKind: argsOf, helpByKind }));
+      for (const [i, w] of workers.entries()) startArgs[i].push(...await optionalArgs({ run, kind: w.kind, args: startArgs[i], helpByKind }));
+    }
     if (backend === 'app') {
       const places = await appPlace({ herdr, pane, newTab, task, workers, layout });
       workers.forEach((w, i) => { w.place = places[i]; w.paneId = null; });
     } else {
       const panes = await openPanes({ herdr, pane, newTab, task, workers, layout, created });
       workers.forEach((w, i) => { w.paneId = panes[i]; });
+      warnings.push(...workers.filter((w) => w.noEnv).map((w) => noModelWarning(w, 'this herdr cannot set a variable for a pane')));
     }
     saveRun(record(loadRun(task, { paths, readFile }) ?? existing), { paths, writeFile, mkdir });
   } catch (err) {
@@ -438,7 +471,7 @@ export async function spawnWorkers({
     try {
       return await herdr.agentStart({
         name: w.name, kind: w.kind, pane: w.paneId, cwd: w.worktree, space: w.place?.space, tab: w.place?.tab, label: w.place?.label,
-        timeoutMs: config.startTimeoutMs, args: startArgs[i], stack: w.place?.stack ?? null, index: i,
+        timeoutMs: config.startTimeoutMs, args: startArgs[i], env: w.env, stack: w.place?.stack ?? null, index: i,
         // Herdr app only: the leader is the worker's parent, and labels say which run it belongs to.
         parent: pane ?? null, labels: { 'foreman.task': task, 'foreman.role': 'worker' },
         where: `${path.basename(repo)} / ${task}`, windowOpen, ownTab: Boolean(w.place?.ownTab),
@@ -453,6 +486,8 @@ export async function spawnWorkers({
     const res = results[i];
     w.paneId = res.pane ?? w.paneId;
     delete w.place;
+    delete w.env;
+    delete w.noEnv;
     w.status = res.ok ? 'ready' : 'not_ready';
     w.error = null;
     if (res.ok) continue;
@@ -461,24 +496,26 @@ export async function spawnWorkers({
     if (res.rejected) continue;
     const first = await readTail(herdr, [w.name, w.paneId]);
     if (first) w.screen = first;
-    const { answered, screen } = await answerStartDialogs({ herdr, w, auto, sleep, pressed: answeredEarly.has(w.name) });
-    if (answered) {
-      w.status = 'ready';
-      w.error = null;
-      warnings.push(dialogWarning(w, answered));
-      continue;
+    if (!w.exited && res.code !== 'agent_error') {
+      const { answered, ready, screen } = await answerStartDialogs({ herdr, w, auto, sleep, pressed: answeredEarly.has(w.name) });
+      if (answered || ready) {
+        w.status = 'ready';
+        w.error = null;
+        if (answered) warnings.push(dialogWarning(w, answered));
+        continue;
+      }
+      if (screen) w.screen = screen;
     }
-    if (screen) w.screen = screen;
-    const hint = describeBlocked({ kind: w.kind, screen, task, name: w.name, foremanCmd });
+    const hint = describeBlocked({ kind: w.kind, screen: w.screen, task, name: w.name, foremanCmd });
     if (hint) w.error += `; ${hint}`;
-    if (screen) w.error += `
-${screen}`;
+    if (w.screen) w.error += `
+${w.screen}`;
   }
   try {
     const failed = await Promise.all(workers.filter((w) => w.exited).map(async (w) => ({
       kind: w.kind,
       message: [w.error.split(/\r?\n/)[0], screenError(w.screen)].filter(Boolean).join(': '),
-      version: run ? await agentVersion(run, w.kind, { timeoutMs: 4000 }) : null,
+      version: known.get(w.kind) ?? (run ? await agentVersion(run, w.kind, { timeoutMs: 10000 }) : null),
     })));
     recordStartResults({
       paths, readFile, writeFile, mkdir, now,

@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { PROBES, HERDR_KINDS, autoArgsOf, trustArgsOf } from '../src/inventory/kinds.js';
+import { PROBES, HERDR_KINDS, autoArgsOf, trustArgsOf, startForm } from '../src/inventory/kinds.js';
 import { inventory, saveAgents } from '../src/inventory/index.js';
 import { fakeRun } from './helpers.js';
 
@@ -78,6 +80,104 @@ test('opencode classifies access by provider', async () => {
     'google/gemini-3.5-flash': 'api',
   });
   assert.equal(r.defaultModel, 'github-copilot/gpt-5.3-codex');
+});
+
+const oc2 = (over = {}) => ({
+  'opencode --version': { stdout: 'opencode v2.7.0\n' },
+  'opencode models --standalone': { stdout: 'opencode/big-pickle\nopencode/hy4-flash-free\n' },
+  ...over,
+});
+
+test('opencode 2.x lists its models without starting its shared service', async () => {
+  const run = fakeRun(oc2());
+  const r = await PROBES.opencode.probe(ctx(run));
+  assert.equal(r.status, 'ready');
+  assert.deepEqual(r.models.map((m) => m.id), ['opencode/big-pickle', 'opencode/hy4-flash-free']);
+  assert.equal(r.defaultModel, null);
+  assert.ok(run.calls.every((c) => c.args[0] === '--version' || c.args.includes('--standalone')));
+});
+
+// A project two folders deep and a config home, on disk: opencode's config is read from its files.
+function opencodeFiles(t, files, { git = true } = {}) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'foreman-oc-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const d of [git ? 'proj/.git' : 'proj', 'proj/sub']) mkdirSync(path.join(dir, d), { recursive: true });
+  for (const [file, text] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    writeFileSync(path.join(dir, file), text);
+  }
+  const recent = { [path.join(dir, 'state', 'opencode', 'model.json')]: { recent: [{ providerID: 'opencode', modelID: 'big-pickle' }] } };
+  const env = { XDG_STATE_HOME: path.join(dir, 'state'), XDG_CONFIG_HOME: path.join(dir, 'config') };
+  const defaultOf = async (version, more = {}) => {
+    const two = version.startsWith('opencode v2');
+    const run = fakeRun({ 'opencode --version': { stdout: `${version}\n` }, [two ? 'opencode models --standalone' : 'opencode models']: { stdout: 'opencode/big-pickle\nopencode/hy4-flash-free\n' } });
+    const r = await PROBES.opencode.probe({ ...ctx(run, { files: recent, env: { ...env, ...more } }), cwd: path.join(dir, 'proj', 'sub') });
+    // Nothing but the version and the list is started: a second slow start would hold up the check.
+    assert.equal(run.calls.length, 2);
+    return r.defaultModel;
+  };
+  return { dir, defaultOf };
+}
+
+test('opencode: the configured model is the default, before the last used one', async (t) => {
+  const config = (m) => `{ // mine\n  "$schema": "https://opencode.ai/config.json", /* x */ "model": "p/${m}",\n}`;
+  // Which file wins was read from "debug config" of 1.19.6 and 2.7.0; highest first.
+  const top = { 1: ['confdir/opencode.json', 'proj/.opencode/opencode.json', 'proj/sub/.opencode/opencode.json'], 2: ['proj/sub/.opencode/opencode.json', 'proj/.opencode/opencode.json'] };
+  const rest = ['proj/sub/opencode.json', 'proj/opencode.jsonc', 'proj/opencode.json', 'explicit.json'];
+  const user = ['config/opencode/opencode.jsonc', 'config/opencode/opencode.json'];
+  for (const [major, version] of [[1, '1.19.6'], [2, 'opencode v2.7.0']]) {
+    const order = [...top[major], ...rest, ...(major === 2 ? ['confdir/opencode.json'] : user)];
+    for (let i = 0; i < order.length; i++) {
+      const { dir, defaultOf } = opencodeFiles(t, Object.fromEntries(order.slice(i).map((f, n) => [f, config(i + n)])));
+      const env = { OPENCODE_CONFIG: path.join(dir, 'explicit.json'), OPENCODE_CONFIG_DIR: path.join(dir, 'confdir') };
+      assert.equal(await defaultOf(version, env), `p/${i}`, `${version}: ${order[i]}`);
+      if (!i) assert.equal(await defaultOf(version, { ...env, OPENCODE_CONFIG_CONTENT: '{"model":"p/env"}' }), 'p/env');
+    }
+    const plain = opencodeFiles(t, { 'config/opencode/opencode.json': config('user') });
+    assert.equal(await plain.defaultOf(version), 'p/user');
+  }
+});
+
+test('opencode: without a configured model that can be read, the last used one is the default', async (t) => {
+  for (const text of ['{}', '{broken', '[]', 'null', '{"model":"{env:MY_MODEL}"}', '{"model":7}']) {
+    assert.equal(await opencodeFiles(t, { 'proj/sub/opencode.json': text }).defaultOf('1.19.6'), 'opencode/big-pickle', text);
+  }
+  // Outside a repository a config further up is not the project's.
+  assert.equal(await opencodeFiles(t, { 'proj/opencode.json': '{"model":"p/up"}' }, { git: false }).defaultOf('1.19.6'), 'opencode/big-pickle');
+});
+
+test('a version that does not answer neither fails the opencode check nor names it in the reason', async () => {
+  const at = { which: () => '/bin/opencode', env: {}, readJson: () => null, exists: () => false, home, kinds: ['opencode'], versions: false };
+  const asked = [];
+  const run = (models) => async (cmd, args, options) => {
+    asked.push([args[0], options.timeoutMs]);
+    if (args[0] === '--version') return { code: null, stdout: '', stderr: '', timedOut: true };
+    return models();
+  };
+  const [ok] = await inventory({ ...at, run: run(() => ({ code: 0, stdout: 'opencode/big-pickle\n', stderr: '', timedOut: false })) });
+  assert.equal(ok.status, 'ready');
+  assert.ok(asked[0][1] < asked[1][1], 'the version has a shorter limit than the check');
+  const [bad] = await inventory({ ...at, run: run(() => { throw new Error('EACCES'); }) });
+  assert.equal(bad.code, 'probe_error');
+  assert.match(bad.reason, /EACCES/);
+});
+
+test('opencode 2.x takes its model from a variable, 1.x and an unknown version from --model', () => {
+  for (const version of ['1.19.6', null, 'garbled']) {
+    const form = startForm('opencode', version);
+    assert.deepEqual(form.modelArgs('a/b'), ['--model', 'a/b']);
+    assert.equal(form.modelEnv, undefined);
+    assert.equal(form.startArgs, undefined);
+  }
+  for (const version of ['opencode v2.7.0', '2.0.1', 'opencode v10.1.0']) {
+    const form = startForm('opencode', version);
+    assert.deepEqual(form.modelArgs('a/b'), []);
+    assert.deepEqual(form.modelEnv('a/b'), { OPENCODE_CONFIG_CONTENT: { model: 'a/b' } });
+    assert.deepEqual(form.startArgs, ['--standalone']);
+    assert.deepEqual(autoArgsOf(form), ['--auto']);
+  }
+  assert.equal(startForm('claude', 'opencode v2.7.0'), PROBES.claude);
+  assert.equal(startForm('cursor'), undefined);
 });
 
 test('pi parses table', async () => {
@@ -163,24 +263,68 @@ test('saveAgents keeps kind and status and never fails the list', () => {
   assert.equal(saveAgents({ writeFile: () => { throw new Error('read-only'); }, file: '/h/agents.json' }, agents), agents);
 });
 
-test('inventory cancels slow probes and waits for subprocess cleanup', async () => {
-  let versionSignal;
+test('inventory cancels slow probes, waits for subprocess cleanup and asks the version after that', async () => {
   let cleaned = false;
-  const run = async (_cmd, args, { signal }) => {
+  const run = async (_cmd, args, { signal, timeoutMs }) => {
     if (args[0] === '--version') {
-      versionSignal = signal;
+      assert.equal(cleaned, true, 'the version does not compete with the check');
+      assert.equal(signal, undefined, 'and has a limit of its own');
+      assert.equal(timeoutMs, 10000);
       return { stdout: '1\n' };
     }
     await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }));
-    assert.equal(signal, versionSignal);
     await new Promise((resolve) => setImmediate(resolve));
     cleaned = true;
     return { timedOut: true };
   };
   const list = await inventory({ run, which: (k) => (k === 'agy' ? '/bin/agy' : null), env: {}, home, readJson: () => null, exists: () => false, timeoutMs: 50 });
   assert.equal(list[0].status, 'unknown');
-  assert.equal(list[0].reason, 'probe timed out');
+  assert.equal(list[0].code, 'timeout');
+  assert.equal(list[0].reason, 'no answer to "agy models" within 0.05 s; the agent may be slow, not broken');
+  assert.equal(list[0].version, '1');
   assert.equal(cleaned, true);
+});
+
+const AT = Date.parse('2026-12-30T12:00:00Z');
+const HOUR = 3600 * 1000;
+const agyReady = { kind: 'agy', path: '/bin/agy', version: null, verified: true, status: 'ready', reason: null, models: [{ id: 'gemini-x', access: 'subscription' }], defaultModel: null };
+const ask = (run, over = {}) => inventory({
+  run, which: (k) => (k === 'agy' ? '/bin/agy' : null), env: {}, home, readJson: () => null, exists: () => false, versions: false, now: () => AT, ...over,
+});
+
+test('each agent has its own deadline: long when nothing is remembered, short when something is', async () => {
+  const run = fakeRun([['agy models', { stdout: 'm\n' }], ['pi --list-models', {}]]);
+  await ask(run, { which: (k) => (['agy', 'pi'].includes(k) ? `/bin/${k}` : null), remembered: [{ at: AT - HOUR, agent: agyReady }], rememberedMs: 4000 });
+  const [agy, pi] = ['agy', 'pi'].map((k) => run.calls.find((c) => c.cmd === k).opts);
+  assert.equal(agy.timeoutMs, 4000);
+  assert.equal(pi.timeoutMs, 45000);
+  assert.notEqual(agy.signal, pi.signal);
+  // The result of another copy of the program says nothing about this one.
+  const moved = fakeRun([['agy models', { stdout: 'm\n' }]]);
+  await ask(moved, { remembered: [{ at: AT - HOUR, agent: { ...agyReady, path: '/old/agy' } }], rememberedMs: 4000 });
+  assert.equal(moved.calls[0].opts.timeoutMs, 45000);
+});
+
+test('a remembered result stands in for a live check that timed out, marked stale', async () => {
+  const slow = fakeRun([['agy models', { code: null, timedOut: true }]]);
+  const old = { ...agyReady, reason: 'configured model "x" is not offered any more' };
+  const [a] = await ask(slow, { remembered: [{ at: AT - 3 * HOUR, agent: old }], rememberedMs: 4000 });
+  assert.equal(a.status, 'ready');
+  assert.deepEqual(a.models, agyReady.models);
+  assert.equal(a.stale, true);
+  assert.equal(a.checkedAt, '2026-12-30T09:00:00.000Z');
+  assert.equal(a.reason, 'configured model "x" is not offered any more; live check timed out after 4 s, this result is from 3 h ago');
+  assert.equal(old.stale, undefined, 'what is remembered stays as it was');
+});
+
+test('a remembered result never replaces a live answer or another error', async () => {
+  const remembered = [{ at: AT - HOUR, agent: agyReady }];
+  const [out] = await ask(fakeRun([['agy models', { code: 1, stderr: 'please sign in' }]]), { remembered });
+  assert.deepEqual([out.status, out.stale], ['unavailable', undefined]);
+  const [broken] = await ask(async () => { throw new Error('spawn EACCES'); }, { remembered });
+  assert.deepEqual([broken.status, broken.code, broken.reason, broken.stale], ['unknown', 'probe_error', 'spawn EACCES', undefined]);
+  const [other] = await ask(fakeRun(), { which: (k) => (k === 'kimi' ? '/bin/kimi' : null) });
+  assert.equal(other.code, 'no_probe');
 });
 
 test('inventory honours exclude', async () => {

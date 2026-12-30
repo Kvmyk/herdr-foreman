@@ -3,7 +3,8 @@
 import { BACKENDS, checkBackend, detectBackend, callerPane, createBackend, findTool, installed } from './backend.js';
 import { createGit } from './git.js';
 import { loadConfig, setConfigKey } from './config.js';
-import { inventory, saveAgents, agentVersion } from './inventory/index.js';
+import { agentVersion } from './inventory/index.js';
+import { checkAgents } from './inventory/remembered.js';
 import { loadKnowledge, builtinKnowledge, describeKnowledge, validateKnowledge } from './knowledge.js';
 import { buildBrief, briefSkills } from './brief.js';
 import { waitForWorkers } from './wait.js';
@@ -284,10 +285,7 @@ function defaultOps(deps) {
   };
   const note = (task, change) => runOps(deps).noteRun(task, change);
   // Every full look at the agents is kept for the desktop prompt.
-  const inv = async ({ versions = true } = {}) => saveAgents({ writeFile: deps.writeFile, file: deps.paths.agentsCache }, await inventory({
-    run: deps.run, which: deps.which, env: deps.env, readJson: deps.readJson, exists: deps.exists,
-    home: deps.homedir, exclude: config().excludeKinds, versions,
-  }));
+  const inv = async ({ versions = true } = {}) => checkAgents(deps, { exclude: config().excludeKinds, versions });
 
   // Only someone who chose it ("launcher": true in config.json) gets a launcher terminal.
   const launcher = async () => {
@@ -352,35 +350,17 @@ function defaultOps(deps) {
     async brief({ refresh = false } = {}) {
       const cfg = config();
       const g = git();
-      const now = deps.now();
-      const file = deps.paths.agentsCache && `${deps.paths.agentsCache}.brief`;
-      const saved = file && !refresh ? deps.readJson(file) : null;
-      const entries = Array.isArray(saved) ? saved.filter((entry) =>
-        Number.isFinite(entry?.at) && now >= entry.at && now - entry.at < 60000
-        && entry.agent?.status === 'ready' && Array.isArray(entry.agent.models)) : [];
       const repo = await g.toplevel(deps.cwd);
       const syncSkills = async () => {
         const ops = skillOps(deps);
         return { ops, warnings: await ops.syncCatalog(Boolean(cfg.knowledgeUrl)) };
       };
       const [agents, know, repoDirty, catalog] = await Promise.all([
-        inventory({
-          run: deps.run, which: deps.which, env: deps.env, readJson: deps.readJson, exists: deps.exists,
-          home: deps.homedir, exclude: cfg.excludeKinds, versions: false, timeoutMs: 4000,
-          cached: entries.map(({ agent }) => agent),
-        }),
+        checkAgents(deps, { exclude: cfg.excludeKinds, versions: false, quick: !refresh }),
         loadKnowledge({ paths: deps.paths, fetchImpl: deps.fetchImpl, readFile: deps.readFile, writeFile: deps.writeFile, now: deps.now(), knowledgeUrl: cfg.knowledgeUrl }),
         repo ? g.isDirty(repo) : null,
         cfg.autoSkills === false ? { warnings: [] } : syncSkills().catch((err) => ({ warnings: [`no skills to pick from: ${err.message}`] })),
       ]);
-      if (file) {
-        saveAgents({ writeFile: deps.writeFile, file: deps.paths.agentsCache }, agents);
-        const ready = agents.filter((agent) => agent.status === 'ready')
-          .map((agent) => entries.find((entry) => entry.agent === agent) ?? { at: now, agent });
-        try {
-          deps.writeFile(file, JSON.stringify(ready));
-        } catch { /* brief can still use the live results */ }
-      }
       const journal = readEntries({ path: deps.paths.journal, readFile: deps.readFile });
       const warnings = [...know.warnings, ...catalog.warnings];
       let skills = null;
@@ -404,7 +384,7 @@ function defaultOps(deps) {
         warnings,
         repoDirty,
         startFailures: await recentStartFailures({
-          paths: deps.paths, readFile: deps.readFile, now: deps.now, versionOf: (kind) => agentVersion(deps.run, kind, { timeoutMs: 4000 }),
+          paths: deps.paths, readFile: deps.readFile, now: deps.now, versionOf: (kind) => agentVersion(deps.run, kind, { timeoutMs: 10000 }),
         }),
         now: deps.now(),
       });
@@ -435,7 +415,7 @@ function defaultOps(deps) {
       const cfg = config();
       const prepare = (workers) => prepareWorktrees({ repo, workers, settings: setupSettings({ config: cfg, repo, readFile: deps.readFile }) });
       const result = await spawnWorkers({
-        herdr: backend(name), git: g, paths: deps.paths, config: cfg, prepare, repo, task, specs, newTab, effort, full, auto, includeUncommitted, branch, baseBranch, skills, skillSource: skillOps(deps).skillSource({ task, repo }), run: deps.run, sleep: deps.sleep, now: deps.now, foremanCmd: deps.foremanCmd,
+        herdr: backend(name), git: g, paths: deps.paths, config: cfg, prepare, repo, task, specs, newTab, effort, full, auto, includeUncommitted, branch, baseBranch, skills, skillSource: skillOps(deps).skillSource({ task, repo }), run: deps.run, env: deps.env, sleep: deps.sleep, now: deps.now, foremanCmd: deps.foremanCmd,
         pane: callerPane(name, deps.env), writeFile: deps.writeFile, readFile: deps.readFile, appendFile: deps.appendFile, mkdir: deps.mkdir,
       });
       await runOps(deps).noteSpawn({ task, workers: result.workers, effort, config: cfg });

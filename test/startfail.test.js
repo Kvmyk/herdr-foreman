@@ -51,3 +51,27 @@ test('clearing a start failure removes that kind only', () => {
   assert.deepEqual(clearStartFailure('codex', io), { kind: 'codex', cleared: false });
   assert.throws(() => clearStartFailure('codx', io), { code: 'UNKNOWN_KIND' });
 });
+
+test('an error word on a line of its own gives the line below it', () => {
+  // opencode 2.7.0 started with --model.
+  assert.equal(screenError('  update    Upgrade OpenCode\n\nERROR\n  Unrecognized flag: --model in command opencode\n'), 'Unrecognized flag: --model in command opencode');
+  assert.equal(screenError('Error:\n\nno such model'), 'no such model');
+  assert.equal(screenError('starting\nERROR'), 'ERROR');
+});
+
+test('a start failure of opencode 1.x or with its start form is forgotten once opencode 2.x is installed', async () => {
+  const { io, saved } = store();
+  recordStartResults({ ...io, failed: [{ kind: 'opencode', message: 'boom', version: 'opencode v2.7.0' }] });
+  const rec = saved().opencode;
+  assert.ok(rec.args.includes('--standalone') && !rec.args.includes('--model'));
+  const kinds = async (r, version) => Object.keys(await recentStartFailures({ ...store({ opencode: r }).io, versionOf: async () => version }));
+  assert.deepEqual(await kinds(rec, 'opencode v2.7.0'), ['opencode']);
+  assert.deepEqual(await kinds(rec, null), ['opencode']);
+  assert.deepEqual(await kinds(rec, '1.19.6'), []);
+  // Started with --model: by a foreman that did not know 2.x, or when the version could not be read.
+  const old = startArgsOf('opencode');
+  assert.ok(old.includes('--model'));
+  assert.deepEqual(await kinds({ ...rec, args: old }, 'opencode v2.7.0'), []);
+  assert.deepEqual(await kinds({ ...rec, args: old, version: null }, 'opencode v2.7.0'), []);
+  assert.deepEqual(await kinds({ ...rec, args: old, version: null }, '1.19.6'), ['opencode']);
+});
