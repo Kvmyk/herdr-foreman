@@ -6,6 +6,15 @@ Convention: each release section starts with a highlight of 1-2 lines saying wha
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-30
+
+foreman is on npm: install it with `npm install -g herdr-foreman`, or try the demo with `npx herdr-foreman demo`.
+
+### Changed
+
+- The README, the reference and the Windows guide install foreman from the npm package `herdr-foreman` and say how to update it; the newest code from `main` is still available with `npm install -g github:Kvmyk/herdr-foreman`.
+- `foreman demo` ends with the shorter install command, `npm install -g herdr-foreman`.
+
 ## [0.20.0] - 2026-12-30
 
 agy and opencode start reliably again, slow agents no longer drop out of the plan, and opencode 2.x works.
@@ -447,7 +456,8 @@ First public release.
 - Lower token use: `foreman wait` instead of polling, lean Claude starts, effort per worker and compact JSON.
 - Logo, banners, demo video, GIF and LinkedIn cut, with the scripts that make them.
 
-[Unreleased]: https://github.com/Kvmyk/herdr-foreman/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/Kvmyk/herdr-foreman/compare/v0.20.1...HEAD
+[0.20.1]: https://github.com/Kvmyk/herdr-foreman/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/Kvmyk/herdr-foreman/compare/v0.19.2...v0.20.0
 [0.19.2]: https://github.com/Kvmyk/herdr-foreman/compare/v0.19.1...v0.19.2
 [0.19.1]: https://github.com/Kvmyk/herdr-foreman/compare/v0.19.0...v0.19.1
