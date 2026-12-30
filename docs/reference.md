@@ -25,14 +25,33 @@ What foreman knows per agent kind (`src/inventory/kinds.js`). An agent must be i
 | `claude` | `claude auth status` says signed in | `--model` (opus, sonnet, haiku listed) | yes | yes |
 | `codex` ¹ | `codex login status` succeeds and the saved login has not long expired | `-m` (list read from codex's model cache) | yes, as `-c model_reasoning_effort=<level>` | yes, differs on Windows |
 | `agy` | `agy models` lists models | `--model` | yes; with a model given, the effort comes from the model id and `--effort` is not passed | yes |
-| `opencode` | `opencode models` lists models | `--model` | no (`--variant` exists only for `opencode run`) | yes |
+| `opencode` ³ | `opencode models` lists models | 1.x: `--model`; 2.x: a variable | no (`--variant` exists only for `opencode run`) | yes |
 | `pi` | `pi --list-models` lists models | `--model` | yes, as `--thinking <level>` | never asks |
 | `gemini` ² | `GEMINI_API_KEY`, `GOOGLE_API_KEY` or `GOOGLE_GENAI_USE_VERTEXAI` is set (personal Gemini CLI access ended on 2026-06-18) | `-m` (no list) | no | yes |
 
 ¹ Marked as not verified in `kinds.js`.
 ² The auto-mode flag is taken from Gemini's documentation.
+³ See [opencode 1.x and 2.x](#opencode-1x-and-2x).
+
+An agent gets up to 45 seconds to answer these checks, which the first check after an install or update can need. After that, foreman uses the agent's last result, at most 24 hours old, when it answers slowly.
+
+agy rejects `--model` together with an `--effort` that differs from the effort in the model id, so foreman passes only one of them. It also passes `--no-server` to an agy that supports it.
 
 Other kinds herdr can start (`cursor`, `devin`, `cline`, `omp`, `mastracode`, `copilot`, `kimi`, `kiro`, `droid`, `amp`, `grok`, `hermes`, `kilo`, `qodercli`, `qwen`, `letta`, `maki`, `muse`) show as `unknown` when installed: foreman has no sign-in check, model flag or auto mode for them.
+
+### opencode 1.x and 2.x
+
+Both versions install a program named `opencode`. Foreman reads `opencode --version` once before it starts workers:
+
+| | 1.x (npm `opencode-ai`) | 2.x (npm `@opencode/cli`) |
+|---|---|---|
+| Worker's model | `--model <provider/model>` | `OPENCODE_CONFIG_CONTENT`, because the terminal UI has no `--model` any more |
+| Server | its own | `--standalone`: its own too. On the shared background service, every worker would get the first one's model |
+
+- The variable is set for that worker only. Your config files and the project's stay as they are, and other settings you already have in `OPENCODE_CONFIG_CONTENT` are kept. If its value is not plain JSON, or herdr cannot set a variable for a pane, the worker starts with your default model and foreman says so.
+- 2.x silently starts with another model when it does not offer the one asked for. Foreman checks the list first and warns.
+- If the version cannot be read, foreman starts opencode like 1.x and warns.
+- With opencode 2.x as the lead, choose its model in your opencode config: `--model` in `leaderArgs` stops it at the start.
 
 ### Agent permissions in auto mode
 

@@ -47,6 +47,20 @@ export function which(name, { env = process.env, platform = process.platform, ex
   return null;
 }
 
+// What spawn() takes to start the program file that which() found: [file, args, options].
+// Throws UNSAFE_ARG for an argument that cmd.exe would not pass on as it is.
+export function launchArgs(resolved, args) {
+  if (process.platform !== 'win32' || !/\.(cmd|bat)$/i.test(resolved)) return [resolved, args, {}];
+  const bad = args.find((a) => SHELL_UNSAFE.test(String(a)));
+  if (bad !== undefined) {
+    const err = new Error(`argument not allowed for ${path.basename(resolved)}: ${bad}`);
+    err.code = 'UNSAFE_ARG';
+    throw err;
+  }
+  const quote = (a) => (a === '' || /\s/.test(a) ? `"${a}"` : a);
+  return [[`"${resolved}"`, ...args.map((a) => quote(String(a)))].join(' '), [], { shell: true }];
+}
+
 // input: written to the program's standard input, which is then closed; with
 // inputOpenUntil(stdoutSoFar), closed only once that says true (a program
 // such as `hc connect` stops at the end of its input, answered or not).
@@ -65,22 +79,14 @@ export function run(cmd, args = [], { cwd, env, timeoutMs = 30000, input, inputO
     }
 
     const windows = process.platform === 'win32';
-    const isShim = windows && /\.(cmd|bat)$/i.test(resolved);
     let child;
     const stdio = [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'];
-    if (isShim) {
-      const bad = args.find((a) => SHELL_UNSAFE.test(String(a)));
-      if (bad !== undefined) {
-        const err = new Error(`argument not allowed for ${path.basename(resolved)}: ${bad}`);
-        err.code = 'UNSAFE_ARG';
-        reject(err);
-        return;
-      }
-      const quote = (a) => (a === '' || /\s/.test(a) ? `"${a}"` : a);
-      const line = [`"${resolved}"`, ...args.map((a) => quote(String(a)))].join(' ');
-      child = spawn(line, { cwd, env, shell: true, windowsHide: true, stdio });
-    } else {
-      child = spawn(resolved, args, { cwd, env, detached: !windows, windowsHide: true, stdio });
+    try {
+      const [file, argv, options] = launchArgs(resolved, args);
+      child = spawn(file, argv, { cwd, env, detached: !windows, windowsHide: true, stdio, ...options });
+    } catch (err) {
+      reject(err);
+      return;
     }
 
     let stdout = '';

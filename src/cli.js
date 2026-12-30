@@ -415,7 +415,7 @@ function defaultOps(deps) {
       const cfg = config();
       const prepare = (workers) => prepareWorktrees({ repo, workers, settings: setupSettings({ config: cfg, repo, readFile: deps.readFile }) });
       const result = await spawnWorkers({
-        herdr: backend(name), git: g, paths: deps.paths, config: cfg, prepare, repo, task, specs, newTab, effort, full, auto, includeUncommitted, branch, baseBranch, skills, skillSource: skillOps(deps).skillSource({ task, repo }), run: deps.run, sleep: deps.sleep, now: deps.now, foremanCmd: deps.foremanCmd,
+        herdr: backend(name), git: g, paths: deps.paths, config: cfg, prepare, repo, task, specs, newTab, effort, full, auto, includeUncommitted, branch, baseBranch, skills, skillSource: skillOps(deps).skillSource({ task, repo }), run: deps.run, env: deps.env, sleep: deps.sleep, now: deps.now, foremanCmd: deps.foremanCmd,
         pane: callerPane(name, deps.env), writeFile: deps.writeFile, readFile: deps.readFile, appendFile: deps.appendFile, mkdir: deps.mkdir,
       });
       await runOps(deps).noteSpawn({ task, workers: result.workers, effort, config: cfg });

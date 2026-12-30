@@ -3,8 +3,10 @@
 // workers' reports; `foreman respawn` restarts one worker's agent in the
 // worktree it already has.
 import path from 'node:path';
-import { HERDR_KINDS } from './inventory/kinds.js';
+import { HERDR_KINDS, startForm } from './inventory/kinds.js';
 import { agentArgs, tabTitle, answerStartDialogs, dialogWarning, watchTrust } from './spawn.js';
+import { optionalArgs } from './startflags.js';
+import { startVersions, missingModels, workerVariables, noModelWarning } from './startform.js';
 import { describeRun, isInside, phaseText } from './history.js';
 import { fail } from './errors.js';
 
@@ -86,7 +88,8 @@ export function buildResumePrompt({ slug, instructionsPath, notesPath, foremanCm
 
 // Restarts one worker's agent in its worktree: in its old pane if that pane
 // is still open in the worktree, else next to the caller (or in a new tab).
-export async function respawnWorker({ run, herdr, spec, pane = null, newTab = false, effort = null, auto = false, full = false, config, exists, now = Date.now, gitDir = null, sleep = null }) {
+// exec runs a program (run is the run record), env is foreman's own environment.
+export async function respawnWorker({ run, herdr, spec, pane = null, newTab = false, effort = null, auto = false, full = false, config, exists, now = Date.now, gitDir = null, sleep = null, exec = null, env = process.env }) {
   const m = RESPAWN_SPEC.exec(spec);
   if (!m) throw fail('BAD_SPEC', `bad worker "${spec}"; expected name, name=kind or name=kind:model`);
   const [, name, newKind, newModel] = m;
@@ -109,6 +112,13 @@ export async function respawnWorker({ run, herdr, spec, pane = null, newTab = fa
   const tabLabel = tabs ? tabTitle(name, run.task) : `foreman:${run.task}`;
   let paneId = null;
   let place = {};
+  const { versions, warnings } = await startVersions({ run: exec, kinds: [kind] });
+  const version = versions.get(kind) ?? null;
+  warnings.push(...await missingModels({ run: exec, workers: [{ name, kind, model }], versions, cwd: w.worktree }));
+  const start = agentArgs({ name, kind, model, effort, auto, full, config, dirs: auto && gitDir ? [gitDir] : [], worktree: w.worktree, version });
+  start.args.push(...await optionalArgs({ run: exec, kind, args: start.args }));
+  const variables = workerVariables({ worker: { name, kind }, patches: start.env, env, app: backend === 'app' });
+  warnings.push(...start.warnings, ...variables.warnings);
   if (backend === 'app') {
     const here = pane ? await herdr.here(pane) : null;
     if (!tabs && !newTab && here?.tab) {
@@ -121,12 +131,19 @@ export async function respawnWorker({ run, herdr, spec, pane = null, newTab = fa
     const panes = herdr.paneList ? await herdr.paneList().catch(() => []) : [];
     const old = panes.find((p) => p.pane_id === w.paneId);
     const cwd = old?.foreground_cwd || old?.cwd;
-    if (!newTab && cwd && isInside(cwd, w.worktree)) paneId = w.paneId;
-    else if (tabs || newTab || !pane) paneId = (await herdr.tabCreate({ cwd: w.worktree, label: tabLabel, focus: false })).paneId;
-    else paneId = await herdr.paneSplit({ pane, direction: 'right', ratio: 0.5, cwd: w.worktree });
+    // Variables are set when a pane opens, and the old one keeps those of its first agent.
+    const keepsOld = Boolean(startForm(kind, version)?.modelEnv && (variables.env || w.model));
+    const inWorktree = !newTab && cwd && isInside(cwd, w.worktree);
+    if (inWorktree && keepsOld) warnings.push(`${name}: opened a new pane for its model; the old one ${w.paneId} is still open`);
+    const where = {
+      cwd: w.worktree,
+      ...(variables.env ? { env: variables.env, onNoEnv: () => { warnings.push(noModelWarning({ name, kind }, 'this herdr cannot set a variable for a pane')); } } : {}),
+    };
+    if (inWorktree && !keepsOld) paneId = w.paneId;
+    else if (tabs || newTab || !pane) paneId = (await herdr.tabCreate({ ...where, label: tabLabel, focus: false })).paneId;
+    else paneId = await herdr.paneSplit({ pane, direction: 'right', ratio: 0.5, ...where });
   }
 
-  const start = agentArgs({ name, kind, model, effort, auto, full, config, dirs: auto && gitDir ? [gitDir] : [], worktree: w.worktree });
   // Like spawn: a trust dialog is answered as soon as it shows, and in auto mode so are the others.
   const answeredEarly = new Set();
   let done = false;
@@ -136,7 +153,7 @@ export async function respawnWorker({ run, herdr, spec, pane = null, newTab = fa
   try {
     res = await herdr.agentStart({
     name, kind, pane: paneId, cwd: w.worktree, space: place.space, tab: place.tab, label: place.label,
-    timeoutMs: config.startTimeoutMs, args: start.args,
+    timeoutMs: config.startTimeoutMs, args: start.args, env: variables.env,
     // Herdr app only: the calling leader becomes the worker's parent, as at spawn.
     parent: pane ?? null, labels: { 'foreman.task': run.task, 'foreman.role': 'worker' },
     where: `${path.basename(run.repo ?? w.worktree)} / ${run.task}`, ownTab: tabs,
@@ -144,7 +161,6 @@ export async function respawnWorker({ run, herdr, spec, pane = null, newTab = fa
   } finally {
     done = true;
   }
-  const warnings = [...start.warnings];
   let status = res.ok ? 'ready' : 'not_ready';
   let error = res.ok ? null : `${res.code}: ${res.message}`;
   if (!res.ok && res.code !== 'agent_exited' && res.code !== 'agent_error') {

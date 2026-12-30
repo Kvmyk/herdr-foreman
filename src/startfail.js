@@ -1,7 +1,7 @@
 // The last time an agent kind failed to start (its program exited), kept under
 // FOREMAN_HOME so the next brief can tell the leader not to plan with it.
 
-import { PROBES, HERDR_KINDS, autoArgsOf, trustArgsOf } from './inventory/kinds.js';
+import { PROBES, HERDR_KINDS, autoArgsOf, trustArgsOf, startForm } from './inventory/kinds.js';
 import { fail } from './errors.js';
 
 const MAX_AGE_MS = 24 * 3600 * 1000;
@@ -9,10 +9,12 @@ const MAX_LINE = 300;
 
 // Every argument foreman can start the kind with, placeholders for what differs
 // per worker: when foreman starts it differently now, an old failure says nothing.
-export function startArgsOf(kind) {
-  const probe = PROBES[kind];
+// version: of the agent, for a kind that starts differently in some.
+export function startArgsOf(kind, version = null) {
+  const probe = startForm(kind, version);
   if (!probe) return [];
   return [
+    ...Object.entries(probe.modelEnv?.('<model>') ?? {}).map(([k, v]) => `${k}=${JSON.stringify(v)}`), ...(probe.startArgs ?? []),
     ...(probe.modelArgs?.('<model>') ?? []), ...(probe.effortArgs?.('<effort>') ?? []),
     ...(autoArgsOf(probe, { dirs: ['<dir>'] }) ?? []), ...trustArgsOf(probe, { worktree: '<worktree>' }),
     ...(probe.leanArgs?.worker ?? []),
@@ -22,7 +24,10 @@ export function startArgsOf(kind) {
 // The line of an agent's screen that says why it stopped, or null.
 export function screenError(screen) {
   const lines = String(screen ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  const line = lines.find((l) => /^(?:\w*error|fatal|panic)\b/i.test(l))
+  const first = lines.findIndex((l) => /^(?:\w*error|fatal|panic)\b/i.test(l));
+  // opencode 2.x prints "ERROR" on a line of its own and the reason below it.
+  const bare = /^(?:\w*error|fatal|panic):?$/i.test(lines[first] ?? '');
+  const line = (bare ? lines[first + 1] : null) ?? lines[first]
     ?? lines.find((l) => /\b(?:error|fatal|failed|invalid|unknown|unexpected|cannot|could not|denied|not found|log out and sign in)\b/i.test(l));
   if (!line) return null;
   return line.length > MAX_LINE ? `${line.slice(0, MAX_LINE - 3)}...` : line;
@@ -61,7 +66,7 @@ export function recordStartResults({ paths, readFile, writeFile, mkdir, now = Da
   const data = read({ paths, readFile });
   let changed = false;
   for (const { kind, message, version = null } of failed) {
-    data[kind] = { at: new Date(now()).toISOString(), message: startFailureHint(kind, message), args: startArgsOf(kind), version };
+    data[kind] = { at: new Date(now()).toISOString(), message: startFailureHint(kind, message), args: startArgsOf(kind, version), version };
     changed = true;
   }
   for (const kind of worked) {
@@ -78,11 +83,11 @@ export function recordStartResults({ paths, readFile, writeFile, mkdir, now = Da
 // version of the agent (versionOf(kind); null when unknown, which decides nothing).
 // Records from before args were kept count as outdated.
 export async function recentStartFailures({ paths, readFile, now = Date.now, versionOf = async () => null }) {
-  const fresh = Object.entries(read({ paths, readFile })).filter(([kind, v]) =>
-    now() - Date.parse(v?.at) < MAX_AGE_MS && JSON.stringify(v.args) === JSON.stringify(startArgsOf(kind)));
+  const fresh = Object.entries(read({ paths, readFile })).filter(([, v]) => now() - Date.parse(v?.at) < MAX_AGE_MS);
   const kept = await Promise.all(fresh.map(async ([kind, v]) => {
-    const version = v.version ? await versionOf(kind) : null;
-    return !version || version === v.version;
+    const version = v.version || PROBES[kind]?.forVersion ? await versionOf(kind) : null;
+    if (JSON.stringify(v.args) !== JSON.stringify(startArgsOf(kind, version ?? v.version))) return false;
+    return !version || !v.version || version === v.version;
   }));
   return Object.fromEntries(fresh.filter((_, i) => kept[i]));
 }

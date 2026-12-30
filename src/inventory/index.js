@@ -54,6 +54,8 @@ async function check(spec, { run, timeoutMs, ...ctx }) {
   const probeRun = async (cmd, args, options) => {
     // The end says what was asked; codex has foreman's start arguments before it.
     asked = [cmd, ...args.slice(-2)].join(' ');
+    // A probe can go on without an earlier answer that came too late: only the last one counts.
+    slow = false;
     const res = await run(cmd, args, options);
     slow = res.timedOut === true;
     if (slow) throw new Error('timed out');
@@ -94,7 +96,7 @@ export async function inventory({ run, which, env, readJson, exists, home, kinds
     const version = versions ? await agentVersion(run, kind, { timeoutMs: VERSION_MS }) : null;
     // A remembered default (last used model) can disappear, e.g. when a provider's login expires.
     if (spec?.listsModels && result.defaultModel && result.models.length && !result.models.some((m) => m.id === result.defaultModel)) {
-      result.reason = `last used model "${result.defaultModel}" is not available now (provider signed out?)`;
+      result.reason = `default model "${result.defaultModel}" is not available now (provider signed out?)`;
       result.defaultModel = null;
     }
     return { kind, path, version, verified: spec?.verified ?? false, ...result };

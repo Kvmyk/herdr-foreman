@@ -852,6 +852,92 @@ test('a bad --skills creates nothing', async () => {
   assert.equal(f.log.length, 0);
 });
 
+// opencode of a given version, offering two models; every line it is asked is kept.
+function opencodeRun(version, { help = '--standalone --auto --model', models = 'opencode/a\nopencode/b\n' } = {}) {
+  const lines = [];
+  const run = async (cmd, args, opts) => {
+    lines.push([cmd, ...args].join(' '));
+    run.opts.push(opts);
+    if (args[0] === '--version') return version === null ? { code: null, stdout: '', stderr: '', timedOut: true } : { code: 0, stdout: `${version}\n`, stderr: '' };
+    return { code: 0, stdout: args[0] === 'models' ? models : help, stderr: '' };
+  };
+  return Object.assign(run, { lines, opts: [] });
+}
+const startsOf = (f) => f.log.filter(([k]) => k === 'start').map(([, o]) => o);
+const opened = (f) => f.log.filter(([k]) => k === 'split' || k === 'tab').map(([, o]) => o.env ?? null);
+const CONFIG = 'OPENCODE_CONFIG_CONTENT';
+
+test('opencode 1.x starts with --model as before', async () => {
+  const f = fakes();
+  const run = opencodeRun('1.19.6');
+  const { warnings } = await call(f, { specs: ['a=opencode:opencode/a', 'b=opencode'], run, env: {} });
+  assert.deepEqual(startsOf(f).map((o) => o.args), [['--model', 'opencode/a'], []]);
+  assert.deepEqual(opened(f), [null, null]);
+  assert.deepEqual(warnings, []);
+  assert.equal(run.lines.filter((l) => l === 'opencode --version').length, 1);
+  assert.ok(!run.lines.some((l) => l.includes('models')));
+});
+
+test('opencode 2.x gets its model through the variable of its own pane, and a server of its own', async () => {
+  for (const layout of ['stack', 'grid', 'tabs']) {
+    const f = fakes();
+    const run = opencodeRun('opencode v2.7.0');
+    const { warnings } = await call(f, {
+      specs: ['c=claude', 'a=opencode:opencode/a', 'b=opencode:opencode/b', 'd=opencode'], auto: true, run, config: { ...DEFAULT_CONFIG, layout },
+      env: { [CONFIG]: '{"share":"disabled","model":"o/l"}' },
+    });
+    const by = Object.fromEntries(startsOf(f).map((o) => [o.name, o]));
+    assert.deepEqual(by.a.args, ['--standalone', '--auto']);
+    assert.deepEqual(by.d.args, ['--standalone', '--auto']);
+    // Each pane is made in the worker's own worktree: the variable must be on that one.
+    const panes = f.log.filter(([k]) => k === 'split' || k === 'tab').map(([, o]) => [path.basename(o.cwd), o.env ? JSON.parse(o.env[CONFIG]) : null]);
+    assert.deepEqual(Object.fromEntries(panes), {
+      c: null, a: { share: 'disabled', model: 'opencode/a' }, b: { share: 'disabled', model: 'opencode/b' }, d: null,
+    });
+    assert.ok(!warnings.some((w) => /opencode/.test(w)), warnings.join('\n'));
+    for (const once of ['opencode --version', 'opencode models --standalone']) assert.equal(run.lines.filter((l) => l === once).length, 1, once);
+  }
+});
+
+test('in the Herdr app the start gets what to merge, not the user\'s own value', async () => {
+  const f = fakes();
+  f.herdr.kind = 'app';
+  f.herdr.here = async () => ({ space: 'sp1', tab: 'tb1' });
+  await call(f, { specs: ['a=opencode:opencode/a', 'b=opencode'], run: opencodeRun('opencode v2.7.0'), env: { [CONFIG]: '{"key":"secret"}' } });
+  assert.deepEqual(startsOf(f).map((o) => o.env), [{ [CONFIG]: { model: 'opencode/a' } }, null]);
+});
+
+test('an opencode whose version cannot be read starts like 1.x, with a warning', async () => {
+  const f = fakes();
+  const { warnings } = await call(f, { specs: ['a=opencode:opencode/a'], run: opencodeRun(null), env: {} });
+  assert.deepEqual(startsOf(f)[0].args, ['--model', 'opencode/a']);
+  assert.equal(warnings.filter((w) => /"opencode --version"/.test(w)).length, 1);
+});
+
+test('a model opencode 2.x does not offer is named before it starts with another one', async () => {
+  const f = fakes();
+  const { warnings } = await call(f, { specs: ['a=opencode:opencode/gone', 'b=opencode:opencode/b'], run: opencodeRun('opencode v2.7.0'), env: {} });
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /^a: opencode does not offer opencode\/gone now/);
+  // A list that cannot be read says nothing.
+  const quiet = await call(fakes(), { specs: ['a=opencode:opencode/gone'], run: opencodeRun('opencode v2.7.0', { models: '' }), env: {} });
+  assert.deepEqual(quiet.warnings, []);
+});
+
+test('a model that cannot be passed leaves opencode 2.x on its default, with a warning', async () => {
+  const broken = fakes();
+  const one = await call(broken, { specs: ['a=opencode:opencode/a'], run: opencodeRun('opencode v2.7.0'), env: { [CONFIG]: '{broken' } });
+  assert.deepEqual(opened(broken), [null]);
+  assert.match(one.warnings.join('\n'), /a: .*OPENCODE_CONFIG_CONTENT.*default model/);
+  // An older herdr without --env: the pane opens without it.
+  const old = fakes();
+  const split = old.herdr.paneSplit;
+  old.herdr.paneSplit = async (o) => { o.onNoEnv?.(); return split(o); };
+  const two = await call(old, { specs: ['a=opencode:opencode/a'], run: opencodeRun('opencode v2.7.0'), env: {} });
+  assert.match(two.warnings.join('\n'), /a: .*herdr.*default model/);
+  assert.equal(two.workers[0].status, 'ready');
+});
+
 test('spawn recovers when a blocked start cleared to idle with no dialog (and clears pins)', async () => {
   const { AGY_READY } = await import('./fixtures/screens.js');
   const f = fakes();
