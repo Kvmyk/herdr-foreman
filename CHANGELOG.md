@@ -6,6 +6,32 @@ Convention: each release section starts with a highlight of 1-2 lines saying wha
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-30
+
+agy and opencode start reliably again, slow agents no longer drop out of the plan, and opencode 2.x works.
+
+### Added
+
+- opencode 2.x (npm `@opencode/cli`) works as a worker next to 1.x: its terminal UI no longer takes `--model`, so foreman passes the model through `OPENCODE_CONFIG_CONTENT` for that worker only and leaves your config files alone. Each worker gets a server of its own, so workers do not get each other's model.
+- `foreman spawn` and `foreman respawn` warn when opencode 2.x does not offer the chosen model; opencode itself would silently start with another one.
+- `foreman brief` marks an agent that answered too slowly as `stale`, with the time of its last result in `checkedAt`, and gives agents it could not check a `code` (`timeout`, `probe_error` or `no_probe`).
+
+### Changed
+
+- The first check of an agent may take up to 45 seconds. After that foreman uses its last result, at most 24 hours old, when it answers slowly.
+- agy workers start with `--no-server` when the installed agy supports it, so they do not share one server.
+- The default model shown for opencode is the one from your opencode config when it has one, and otherwise the last used one.
+- The reference and the troubleshooting guide describe opencode 1.x and 2.x, agy's `--effort` and slow agent checks.
+
+### Fixed
+
+- `foreman brief` left out signed-in agents that needed more than 4 seconds to answer (often opencode, agy, codex and pi), so the leader planned with Claude only.
+- agy workers were reported as waiting for an answer although they were ready.
+- In a narrow pane of the Herdr app, a ready opencode was noticed only after 90 seconds and reported as not ready, a prompt it had taken was reported as not submitted, and `foreman wait` called it idle while it worked.
+- opencode's `/update to upgrade` hint and agy's `Auto mode` input text are no longer taken for a question.
+- When opencode 2.x stops at the start, foreman shows the reason instead of only `ERROR`, and an old failure no longer hides an agent after a slow version check.
+- An agent whose `--help` answers too slowly no longer causes warnings about missing flags.
+
 ## [0.19.2] - 2026-12-29
 
 The README opens with the logo and the tagline as text, and the picture of how a task runs reads from left to right.
@@ -421,7 +447,8 @@ First public release.
 - Lower token use: `foreman wait` instead of polling, lean Claude starts, effort per worker and compact JSON.
 - Logo, banners, demo video, GIF and LinkedIn cut, with the scripts that make them.
 
-[Unreleased]: https://github.com/Kvmyk/herdr-foreman/compare/v0.19.2...HEAD
+[Unreleased]: https://github.com/Kvmyk/herdr-foreman/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/Kvmyk/herdr-foreman/compare/v0.19.2...v0.20.0
 [0.19.2]: https://github.com/Kvmyk/herdr-foreman/compare/v0.19.1...v0.19.2
 [0.19.1]: https://github.com/Kvmyk/herdr-foreman/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/Kvmyk/herdr-foreman/compare/v0.18.0...v0.19.0
